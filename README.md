@@ -1,8 +1,9 @@
 # SENTINEL AI
 
 **Security Evaluation and Network Threat Intelligence Learning Engine**
-. Open this: https://sentinel-1-0.shuvamjana1.workers.dev
 
+> **Live Deployment:** [https://sentinel-1-0.shuvamjana1.workers.dev](https://sentinel-1-0.shuvamjana1.workers.dev)
+>
 > **Mission:** DETECT. EXPLAIN. EDUCATE. PROTECT.
 
 SENTINEL AI is a beginner-friendly, explainable, defensive cybersecurity awareness and analysis platform. It combines transparent 13-rule static URL structural checks, a TF-IDF + Logistic Regression message classifier trained on a documented educational dataset, an interactive Explainable AI inspector, SQLite privacy-hashed scan history, Threat Analytics, and a Cyber Awareness Academy.
