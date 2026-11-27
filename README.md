@@ -36,19 +36,25 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the component diagram, lo
 
 ```text
 SENTINEL_1.0/
-├── server.ts                      # Express API + Vite dev/prod entry point (port 3000)
+├── server.ts                      # Express entry point + Vite dev/prod static serving (port 3000)
 ├── src/
-│   ├── App.tsx                    # 9-module workbench shell
-│   ├── workbench.css              # Dark navy + electric/yellow SOC design system
+│   ├── main.tsx                   # React SPA entry point
+│   ├── App.tsx                    # Top-level workbench shell, routing, search & theme state
 │   ├── shared/
 │   │   ├── config.ts              # Centralized limits, weights, bands, and paths
-│   │   └── types.ts               # Shared TypeScript interfaces
+│   │   ├── siteConfig.ts          # SPA routes, SEO metadata, FAQ, and site search index
+│   │   └── types.ts               # Shared TypeScript interfaces & PageName union
 │   ├── server/
+│   │   ├── routes.ts              # Express /api/* route registration
 │   │   ├── urlAnalyzer.ts         # Offline 13-rule static URL parser & scorer
 │   │   ├── messageDetector.ts     # TF-IDF + Logistic Regression trainer/loader/evaluator
 │   │   ├── store.ts               # SQLite persistence (parameterized SQL) & CSV export
 │   │   └── helpers.ts             # Input validation, SHA-256 digests, UTC timestamps
-│   └── components/                # React views for all 9 navigation sections
+│   ├── pages/                     # Route-level React views (11 views)
+│   ├── components/                # Shared UI components (PageHeader, ConfirmDialog, etc.)
+│   ├── styles/                    # Design tokens (theme-green.css) & workbench.css
+│   └── utils/                     # Client-side theme, consent, metadata & search utilities
+├── public/                        # Static favicons & icons
 ├── data/
 │   ├── messages.csv               # 100 deduplicated balanced educational messages (50/50)
 │   └── README.md                  # Dataset attribution, MIT license, and limitations

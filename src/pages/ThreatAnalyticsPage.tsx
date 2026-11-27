@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { AnalyticsSummary } from "../shared/types.ts";
-import { PageHeader, type PageName } from "./PageHeader.tsx";
+import { PageHeader, type PageName } from "../components/PageHeader.tsx";
 
 export function ThreatAnalyticsPage({
   onNavigate,

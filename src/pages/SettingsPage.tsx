@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import type { AppSettings, ModelEvaluationReport } from "../shared/types.ts";
-import { ConfirmDialog } from "./ConfirmDialog.tsx";
-import { PageHeader } from "./PageHeader.tsx";
+import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
+import { PageHeader } from "../components/PageHeader.tsx";
 
 interface SettingsPayload {
   settings: AppSettings;

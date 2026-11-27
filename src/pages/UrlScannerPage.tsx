@@ -12,8 +12,8 @@ import {
   URL_SUBDOMAIN_THRESHOLD,
 } from "../shared/config.ts";
 import type { UrlAnalysisResult } from "../shared/types.ts";
-import { CopyButton } from "./CopyButton.tsx";
-import { PageHeader, type PageName } from "./PageHeader.tsx";
+import { CopyButton } from "../components/CopyButton.tsx";
+import { PageHeader, type PageName } from "../components/PageHeader.tsx";
 
 const SAMPLE_URLS: Array<{ label: string; url: string }> = [
   { label: "Clean HTTPS domain", url: "https://www.python.org/downloads/" },

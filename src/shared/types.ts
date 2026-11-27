@@ -1,3 +1,16 @@
+export type PageName =
+  | "Overview"
+  | "URL Threat Analyzer"
+  | "AI Message Detector"
+  | "Explainable AI"
+  | "Threat Analytics"
+  | "Scan History"
+  | "Cyber Awareness Academy"
+  | "About SENTINEL AI"
+  | "Settings"
+  | "Privacy Policy"
+  | "Not Found";
+
 export interface UrlIndicator {
   id: string;
   name: string;

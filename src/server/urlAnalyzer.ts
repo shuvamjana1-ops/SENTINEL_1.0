@@ -12,60 +12,16 @@ import {
   URL_SUBDOMAIN_THRESHOLD,
 } from "../shared/config.ts";
 
+import type {
+  UrlAnalysisResult,
+  UrlFeatures,
+  UrlIndicator,
+} from "../shared/types.ts";
+
+export type { UrlAnalysisResult, UrlFeatures, UrlIndicator };
+
 const CONTROL_OR_WHITESPACE_RE = /[\s\x00-\x1f\x7f]/;
 const ALLOWED_SCHEMES = new Set(["http", "https"]);
-
-export interface UrlIndicator {
-  id: string;
-  name: string;
-  severity: string;
-  weight: number;
-  evidence: string;
-  explanation: string;
-}
-
-export interface UrlFeatures {
-  original_input: string;
-  normalized_url: string;
-  scheme: string;
-  scheme_assumed: boolean;
-  hostname: string;
-  port: number | null;
-  path: string;
-  query: string;
-  url_length: number;
-  hostname_length: number;
-  path_length: number;
-  query_length: number;
-  dot_count: number;
-  subdomain_count: number;
-  hyphen_count_in_host: number;
-  digit_count_in_host: number;
-  percent_encoding_count: number;
-  is_ip_literal: boolean;
-  has_userinfo: boolean;
-  has_punycode: boolean;
-  tld: string;
-  has_suspicious_tld: boolean;
-  is_url_shortener: boolean;
-  has_double_slash_in_path: boolean;
-  has_non_standard_port: boolean;
-  suspicious_keywords: string[];
-}
-
-export interface UrlAnalysisResult {
-  is_valid: boolean;
-  error_message: string | null;
-  method_used: string;
-  features: UrlFeatures | null;
-  indicators: UrlIndicator[];
-  heuristic_score: number;
-  risk_band: string;
-  classification_label: string;
-  summary: string;
-  limitations_note: string;
-  recommendations: string[];
-}
 
 function invalidResult(errorMessage: string): UrlAnalysisResult {
   return {

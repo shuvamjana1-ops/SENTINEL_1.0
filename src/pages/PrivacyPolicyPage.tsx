@@ -1,7 +1,7 @@
 import React from "react";
 import { DATABASE_PATH } from "../shared/config.ts";
 import type { CookieConsentState } from "../utils/siteUtils.ts";
-import { PageHeader, type PageName } from "./PageHeader.tsx";
+import { PageHeader, type PageName } from "../components/PageHeader.tsx";
 
 export function PrivacyPolicyPage({
   consentState,

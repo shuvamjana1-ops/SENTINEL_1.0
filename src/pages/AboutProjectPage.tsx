@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { APP_FULL_TITLE, APP_MISSION, APP_VERSION, MODEL_VERSION } from "../shared/config.ts";
 import type { ModelEvaluationReport } from "../shared/types.ts";
-import { CopyButton } from "./CopyButton.tsx";
-import { FaqAccordion } from "./FaqAccordion.tsx";
-import { PageHeader } from "./PageHeader.tsx";
+import { CopyButton } from "../components/CopyButton.tsx";
+import { FaqAccordion } from "../components/FaqAccordion.tsx";
+import { PageHeader } from "../components/PageHeader.tsx";
 
 function formatMissionSentence(rawMission: string): string {
   const parts = rawMission

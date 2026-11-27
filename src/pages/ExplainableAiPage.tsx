@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 import { URL_HEURISTIC_WEIGHTS } from "../shared/config.ts";
 import type { MessageAnalysisResult, UrlAnalysisResult } from "../shared/types.ts";
-import { CopyButton } from "./CopyButton.tsx";
-import { PageHeader, type PageName } from "./PageHeader.tsx";
+import { CopyButton } from "../components/CopyButton.tsx";
+import { PageHeader, type PageName } from "../components/PageHeader.tsx";
 
 export function ExplainableAiPage({
   latestUrlResult,

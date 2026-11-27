@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { MAX_MESSAGE_LENGTH } from "../shared/config.ts";
 import type { MessageAnalysisResult, ModelEvaluationReport } from "../shared/types.ts";
-import { PageHeader, type PageName } from "./PageHeader.tsx";
+import { PageHeader, type PageName } from "../components/PageHeader.tsx";
 
 const SAMPLE_MESSAGES: Array<{ label: string; text: string }> = [
   {

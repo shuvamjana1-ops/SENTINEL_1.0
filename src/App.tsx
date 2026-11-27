@@ -17,18 +17,18 @@ import {
   type CookieConsentState,
   type ThemeMode,
 } from "./utils/siteUtils.ts";
-import { AboutProjectPage } from "./components/AboutProjectPage.tsx";
-import { CyberAcademyPage } from "./components/CyberAcademyPage.tsx";
-import { ExplainableAiPage } from "./components/ExplainableAiPage.tsx";
-import { MessageDetectorPage } from "./components/MessageDetectorPage.tsx";
-import { NotFoundPage } from "./components/NotFoundPage.tsx";
-import { OverviewPage } from "./components/OverviewPage.tsx";
+import { AboutProjectPage } from "./pages/AboutProjectPage.tsx";
+import { CyberAcademyPage } from "./pages/CyberAcademyPage.tsx";
+import { ExplainableAiPage } from "./pages/ExplainableAiPage.tsx";
+import { MessageDetectorPage } from "./pages/MessageDetectorPage.tsx";
+import { NotFoundPage } from "./pages/NotFoundPage.tsx";
+import { OverviewPage } from "./pages/OverviewPage.tsx";
 import { NAV_ITEMS, type PageName } from "./components/PageHeader.tsx";
-import { PrivacyPolicyPage } from "./components/PrivacyPolicyPage.tsx";
-import { ScanHistoryPage } from "./components/ScanHistoryPage.tsx";
-import { SettingsPage } from "./components/SettingsPage.tsx";
-import { ThreatAnalyticsPage } from "./components/ThreatAnalyticsPage.tsx";
-import { UrlScannerPage } from "./components/UrlScannerPage.tsx";
+import { PrivacyPolicyPage } from "./pages/PrivacyPolicyPage.tsx";
+import { ScanHistoryPage } from "./pages/ScanHistoryPage.tsx";
+import { SettingsPage } from "./pages/SettingsPage.tsx";
+import { ThreatAnalyticsPage } from "./pages/ThreatAnalyticsPage.tsx";
+import { UrlScannerPage } from "./pages/UrlScannerPage.tsx";
 import { InteractiveLoadingPage } from "./components/InteractiveLoadingPage.tsx";
 
 function BrandShieldIcon() {

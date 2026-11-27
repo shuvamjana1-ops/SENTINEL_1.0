@@ -1,4 +1,4 @@
-import type { PageName } from "../components/PageHeader.tsx";
+import type { PageName } from "./types.ts";
 
 // TODO: Replace placeholder domain and analytics values before public deployment
 export const SITE_CONTACT = {
@@ -121,6 +121,10 @@ export function resolvePageFromPath(pathname: string): PageName {
   );
   return found ? found.page : "Not Found";
 }
+
+export const VALID_SPA_PATHS = new Set(
+  PAGE_META_LIST.filter((m) => m.page !== "Not Found").map((m) => m.path),
+);
 
 export interface FaqItem {
   id: string;

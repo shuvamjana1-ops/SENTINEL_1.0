@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { DATABASE_PATH, MAX_MESSAGE_LENGTH } from "../shared/config.ts";
 import type { ScanHistoryEntry } from "../shared/types.ts";
-import { ConfirmDialog } from "./ConfirmDialog.tsx";
-import { CopyButton } from "./CopyButton.tsx";
-import { PageHeader, type PageName } from "./PageHeader.tsx";
+import { ConfirmDialog } from "../components/ConfirmDialog.tsx";
+import { CopyButton } from "../components/CopyButton.tsx";
+import { PageHeader, type PageName } from "../components/PageHeader.tsx";
 
 function bandStateClass(band: string): string {
   if (band === "High") return "sentinel-state sentinel-state--negative";

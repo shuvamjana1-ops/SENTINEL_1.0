@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { URL_HEURISTIC_WEIGHTS } from "../shared/config.ts";
-import { PageHeader } from "./PageHeader.tsx";
+import { PageHeader } from "../components/PageHeader.tsx";
 
 interface AcademyLesson {
   id: string;

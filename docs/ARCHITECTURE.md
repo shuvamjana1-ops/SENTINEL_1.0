@@ -6,14 +6,14 @@ SENTINEL AI follows a modular client–server architecture optimized for safe lo
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ React 19 + TypeScript Frontend (src/App.tsx & src/components/*)         │
+│ React 19 + TypeScript Frontend (src/App.tsx, src/pages/*, components/*)  │
 │  01 Overview │ 02 URL Threat Analyzer │ 03 AI Message Detector           │
 │  04 Explainable AI │ 05 Threat Analytics │ 06 Scan History               │
 │  07 Cyber Awareness Academy │ 08 About SENTINEL AI │ 09 Settings         │
 └────────────────────────────────────┬─────────────────────────────────────┘
                                      │ JSON REST API (/api/*)
 ┌────────────────────────────────────▼─────────────────────────────────────┐
-│ Express Backend (server.ts)                                              │
+│ Express Backend (server.ts + src/server/routes.ts)                       │
 │  ├── Input Validation & SHA-256 Digest (src/server/helpers.ts)           │
 │  ├── Static URL Heuristic Engine (src/server/urlAnalyzer.ts)             │
 │  ├── TF-IDF + Logistic Regression Engine (src/server/messageDetector.ts) │

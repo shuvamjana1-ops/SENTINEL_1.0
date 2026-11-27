@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { searchSiteIndex } from "../utils/siteUtils.ts";
-import { PageHeader, type PageName } from "./PageHeader.tsx";
+import { PageHeader, type PageName } from "../components/PageHeader.tsx";
 
 const KEY_LINKS: Array<{ page: PageName; label: string; desc: string }> = [
   {

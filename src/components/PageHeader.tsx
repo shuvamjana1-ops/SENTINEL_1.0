@@ -1,17 +1,7 @@
 import React from "react";
+import type { PageName } from "../shared/types.ts";
 
-export type PageName =
-  | "Overview"
-  | "URL Threat Analyzer"
-  | "AI Message Detector"
-  | "Explainable AI"
-  | "Threat Analytics"
-  | "Scan History"
-  | "Cyber Awareness Academy"
-  | "About SENTINEL AI"
-  | "Settings"
-  | "Privacy Policy"
-  | "Not Found";
+export type { PageName };
 
 export interface NavItem {
   index: string;

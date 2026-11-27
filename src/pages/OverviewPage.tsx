@@ -4,7 +4,7 @@ import {
   MAX_URL_LENGTH,
   URL_HEURISTIC_WEIGHTS,
 } from "../shared/config.ts";
-import { PageHeader, type PageName } from "./PageHeader.tsx";
+import { PageHeader, type PageName } from "../components/PageHeader.tsx";
 
 interface OverviewStats {
   indicator_count: number;

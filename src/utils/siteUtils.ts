@@ -8,17 +8,8 @@ import {
 export type ThemeMode = "dark" | "light";
 export type CookieConsentState = "accepted" | "declined" | "unset";
 
-export interface UtmParams {
-  utm_source: string;
-  utm_medium: string;
-  utm_campaign: string;
-  utm_term: string;
-  utm_content: string;
-}
-
 const THEME_KEY = "sentinel_theme";
 const COOKIE_KEY = "sentinel_cookie_consent";
-const UTM_SESSION_KEY = "sentinel_utm_params";
 
 export function getInitialTheme(): ThemeMode {
   try {
@@ -84,53 +75,6 @@ export function loadOptionalAnalytics(): void {
   script.async = true;
   script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(SITE_CONTACT.analyticsId)}`;
   document.head.appendChild(script);
-}
-
-export function captureUtmFromUrl(): UtmParams {
-  const empty: UtmParams = {
-    utm_source: "",
-    utm_medium: "",
-    utm_campaign: "",
-    utm_term: "",
-    utm_content: "",
-  };
-
-  try {
-    const search = new URLSearchParams(window.location.search);
-    const hasAny =
-      search.has("utm_source") ||
-      search.has("utm_medium") ||
-      search.has("utm_campaign") ||
-      search.has("utm_term") ||
-      search.has("utm_content");
-
-    if (hasAny) {
-      const captured: UtmParams = {
-        utm_source: search.get("utm_source") ?? "",
-        utm_medium: search.get("utm_medium") ?? "",
-        utm_campaign: search.get("utm_campaign") ?? "",
-        utm_term: search.get("utm_term") ?? "",
-        utm_content: search.get("utm_content") ?? "",
-      };
-      sessionStorage.setItem(UTM_SESSION_KEY, JSON.stringify(captured));
-      return captured;
-    }
-
-    const stored = sessionStorage.getItem(UTM_SESSION_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored) as Partial<UtmParams>;
-      return {
-        utm_source: String(parsed.utm_source ?? ""),
-        utm_medium: String(parsed.utm_medium ?? ""),
-        utm_campaign: String(parsed.utm_campaign ?? ""),
-        utm_term: String(parsed.utm_term ?? ""),
-        utm_content: String(parsed.utm_content ?? ""),
-      };
-    }
-  } catch {
-    // Ignore storage error
-  }
-  return empty;
 }
 
 export function syncDocumentMeta(meta: PageMetaConfig): void {
