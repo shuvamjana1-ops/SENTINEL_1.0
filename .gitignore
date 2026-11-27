@@ -1,0 +1,32 @@
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python cache and bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Environment variables and secrets
+.env
+.env.*
+
+# Local databases (avoid committing user scan history)
+*.db
+*.sqlite
+*.sqlite3
+
+# PentAGI installer binaries (large, re-downloadable)
+/pentagi/
+
+# Nested Gravitas source clone (separate upstream repo)
+/Gravitas/
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+node_modules
