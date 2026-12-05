@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { MAX_MESSAGE_LENGTH } from "../shared/config.ts";
+import { DATABASE_PATH, MAX_MESSAGE_LENGTH } from "../shared/config.ts";
 import type { ScanHistoryEntry } from "../shared/types.ts";
+import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import { CopyButton } from "./CopyButton.tsx";
 import { PageHeader, type PageName } from "./PageHeader.tsx";
 
 function bandStateClass(band: string): string {
@@ -16,13 +18,16 @@ export function ScanHistoryPage({
 }) {
   const [entries, setEntries] = useState<ScanHistoryEntry[]>([]);
   const [totalStored, setTotalStored] = useState(0);
+  const [dbPath, setDbPath] = useState(DATABASE_PATH);
   const [loading, setLoading] = useState(true);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [hashing, setHashing] = useState(false);
   const [typeFilter, setTypeFilter] = useState("all");
   const [bandFilter, setBandFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [historyError, setHistoryError] = useState<string | null>(null);
 
-  // Privacy hash utility state
   const [hashInput, setHashInput] = useState("");
   const [hashResult, setHashResult] = useState<{
     sha256: string;
@@ -45,8 +50,11 @@ export function ScanHistoryPage({
       const json = await res.json();
       setEntries(json.entries ?? []);
       setTotalStored(json.total ?? 0);
+      if (json.database?.path) {
+        setDbPath(json.database.path);
+      }
     } catch {
-      setHistoryError("Could not load scan history from the local server.");
+      setHistoryError("Could not load scan history from the SQLite database.");
     } finally {
       setLoading(false);
     }
@@ -69,14 +77,18 @@ export function ScanHistoryPage({
     }
   };
 
-  const handleClearAll = async () => {
+  const handleClearAllConfirmed = async () => {
+    setClearing(true);
     try {
       const res = await fetch("/api/history", { method: "DELETE" });
       if (res.ok) {
+        setConfirmClear(false);
         void loadHistory();
       }
     } catch {
-      setHistoryError("Could not clear scan history.");
+      setHistoryError("Could not clear SQLite scan history.");
+    } finally {
+      setClearing(false);
     }
   };
 
@@ -107,6 +119,7 @@ export function ScanHistoryPage({
 
   const handleComputeHash = async (e: React.FormEvent) => {
     e.preventDefault();
+    setHashing(true);
     setHashError(null);
     try {
       const res = await fetch("/api/hash", {
@@ -124,6 +137,8 @@ export function ScanHistoryPage({
     } catch {
       setHashResult(null);
       setHashError("Network error while computing hash.");
+    } finally {
+      setHashing(false);
     }
   };
 
@@ -132,7 +147,7 @@ export function ScanHistoryPage({
       <PageHeader
         page="Scan History"
         title="Scan History"
-        subtitle="Privacy-preserving evaluation log using SHA-256 input references without storing raw user text"
+        subtitle="SQLite privacy-preserving evaluation log using SHA-256 input references without storing raw user text"
         actions={
           totalStored > 0 ? (
             <div className="sentinel-btn-row">
@@ -146,13 +161,25 @@ export function ScanHistoryPage({
               <button
                 type="button"
                 className="sentinel-btn sentinel-btn--secondary"
-                onClick={() => void handleClearAll()}
+                onClick={() => setConfirmClear(true)}
               >
-                Clear Ledger
+                Clear History
               </button>
             </div>
           ) : undefined
         }
+      />
+
+      <ConfirmDialog
+        open={confirmClear}
+        title="Clear SQLite Scan History?"
+        description={`This will permanently remove all ${totalStored} scan metadata rows from ${dbPath}. This action cannot be undone.`}
+        confirmLabel={`Clear ${totalStored} Entries`}
+        cancelLabel="Keep History"
+        destructive
+        busy={clearing}
+        onConfirm={() => void handleClearAllConfirmed()}
+        onCancel={() => setConfirmClear(false)}
       />
 
       {historyError && (
@@ -164,7 +191,7 @@ export function ScanHistoryPage({
 
       <section className="sentinel-panel">
         <div className="sentinel-panel-header">
-          <h2 className="sentinel-panel-title">Privacy-hashed evaluation ledger</h2>
+          <h2 className="sentinel-panel-title">Privacy-hashed SQLite evaluation ledger</h2>
           <span className="sentinel-panel-meta">
             Showing {entries.length} of {totalStored} entries
           </span>
@@ -208,12 +235,16 @@ export function ScanHistoryPage({
         </div>
 
         {loading && entries.length === 0 ? (
-          <p className="sentinel-lesson-body">Loading scan ledger...</p>
+          <div className="sentinel-skeleton-group" aria-busy="true" aria-label="Loading scan ledger">
+            <div className="sentinel-skeleton-line" />
+            <div className="sentinel-skeleton-line sentinel-skeleton-line--med" />
+            <div className="sentinel-skeleton-line sentinel-skeleton-line--short" />
+          </div>
         ) : entries.length === 0 ? (
           <div className="sentinel-empty-inline">
             <p className="sentinel-lesson-body">
               {totalStored === 0
-                ? "No scans logged yet. Run a URL or message check to record a privacy-hashed reference."
+                ? "No scans logged yet. Run a URL or message check to record a privacy-hashed reference in SQLite."
                 : "No entries match your active filters."}
             </p>
             {totalStored === 0 && (
@@ -221,7 +252,7 @@ export function ScanHistoryPage({
                 <button
                   type="button"
                   className="sentinel-btn sentinel-btn--primary"
-                  onClick={() => onNavigate("URL Scanner")}
+                  onClick={() => onNavigate("URL Threat Analyzer")}
                 >
                   Scan a URL
                 </button>
@@ -298,33 +329,53 @@ export function ScanHistoryPage({
                 placeholder="Enter text or URL to compute its one-way SHA-256 reference..."
                 value={hashInput}
                 maxLength={MAX_MESSAGE_LENGTH}
+                aria-invalid={Boolean(hashError)}
+                aria-describedby={hashError ? "sentinel-hash-error" : undefined}
                 onChange={(e) => setHashInput(e.target.value)}
                 aria-label="Input text to hash"
               />
-              <button type="submit" className="sentinel-btn sentinel-btn--secondary">
-                Compute Hash
+              <button
+                type="submit"
+                className="sentinel-btn sentinel-btn--secondary"
+                disabled={hashing}
+              >
+                {hashing && <span className="sentinel-spinner" aria-hidden="true" />}
+                {hashing ? "Hashing..." : "Compute Hash"}
               </button>
             </div>
           </form>
-          {hashError && <p className="sentinel-state--negative">{hashError}</p>}
+          {hashError && (
+            <p id="sentinel-hash-error" className="sentinel-field-error" role="alert">
+              {hashError}
+            </p>
+          )}
           {hashResult && (
-            <div className="sentinel-mono-block">
-              {`Short Ref : ${hashResult.short_reference}\nSHA-256   : ${hashResult.sha256}\nUTC Time  : ${hashResult.timestamp}`}
-            </div>
+            <>
+              <div className="sentinel-mono-block">
+                {`Short Ref : ${hashResult.short_reference}\nSHA-256   : ${hashResult.sha256}\nUTC Time  : ${hashResult.timestamp}`}
+              </div>
+              <div className="sentinel-btn-row">
+                <CopyButton
+                  text={hashResult.sha256}
+                  label="Copy SHA-256 Digest"
+                  ariaLabel="Copy full SHA-256 digest to clipboard"
+                />
+              </div>
+            </>
           )}
         </div>
 
         <div className="sentinel-panel">
           <div className="sentinel-panel-header">
-            <h2 className="sentinel-panel-title">Storage policy</h2>
+            <h2 className="sentinel-panel-title">SQLite storage policy</h2>
           </div>
           <p className="sentinel-lesson-body">
-            Raw submitted URLs and message bodies are hashed via UTF-8 SHA-256 before logging so
-            scan counts, model versions, and duplicate references can be tracked locally without
-            retaining plaintext user input.
+            Raw submitted URLs and message bodies are hashed via UTF-8 SHA-256 before writing to{" "}
+            <span className="sentinel-code">{dbPath}</span> using parameterized SQL queries, so scan
+            counts and metadata persist locally without retaining plaintext user input.
           </p>
           <p className="sentinel-lesson-body">
-            Local ledger files remain excluded from version control via{" "}
+            Local SQLite databases remain excluded from version control via{" "}
             <span className="sentinel-code">.gitignore</span>.
           </p>
         </div>

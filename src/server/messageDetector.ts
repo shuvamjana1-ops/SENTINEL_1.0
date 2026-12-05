@@ -1,6 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
+  DATASET_PATH,
   MAX_MESSAGE_LENGTH,
   MESSAGE_LABEL_MAP,
+  MODEL_PATH,
   MODEL_VERSION,
 } from "../shared/config.ts";
 import type {
@@ -10,212 +15,43 @@ import type {
   ModelEvaluationReport,
   TokenContribution,
 } from "../shared/types.ts";
-import { validateTextInput } from "./helpers.ts";
+import { utcTimestampIso, validateTextInput } from "./helpers.ts";
 import { analyzeUrl } from "./urlAnalyzer.ts";
 
-interface TrainingExample {
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const DEFAULT_DATASET_FILE = path.resolve(__dirname, "../../", DATASET_PATH);
+const DEFAULT_MODEL_FILE = path.resolve(__dirname, "../../", MODEL_PATH);
+
+export interface TrainingExample {
   label: 0 | 1; // 1 = phishing-like, 0 = legitimate-like
+  category?: string;
   text: string;
 }
 
-// Curated educational corpus: 24 phishing-like (1) + 24 legitimate-like (0) = 48 unique messages
-const CURATED_CORPUS: readonly TrainingExample[] = [
-  // Phishing-like examples (label = 1)
-  {
-    label: 1,
-    text: "URGENT: Your bank account has been suspended due to unusual login activity. Verify your password and identity immediately at http://secure-bank-verify.tk/login to avoid permanent closure.",
-  },
-  {
-    label: 1,
-    text: "Final warning: Your Microsoft 365 password expires today. Click here to keep your same password and confirm your credentials before access is locked.",
-  },
-  {
-    label: 1,
-    text: "Dear Customer, we noticed an unauthorized sign-in attempt on your PayPal wallet. Confirm your card number and billing details within 24 hours to unlock your account.",
-  },
-  {
-    label: 1,
-    text: "USPS Delivery Notice: Your package cannot be delivered due to an unpaid customs fee of $2.95. Pay now via bit.ly/delivery-fee-update to reschedule.",
-  },
-  {
-    label: 1,
-    text: "Security Alert! Someone requested a wire transfer from your corporate account. If this was not you, reply immediately with your OTP verification code to cancel.",
-  },
-  {
-    label: 1,
-    text: "Hi, are you at your desk? I am stuck in a meeting and need you to purchase 5 Apple gift cards urgently for a client presentation. Keep this confidential.",
-  },
-  {
-    label: 1,
-    text: "IRS Tax Refund Notification: You are eligible for a direct deposit refund of $1,420. Submit your SSN and bank routing details on our secure portal immediately.",
-  },
-  {
-    label: 1,
-    text: "Netflix Billing Error: Your payment method was declined. Update your credit card information within 12 hours or your membership will be terminated.",
-  },
-  {
-    label: 1,
-    text: "Action Required: Unusual activity detected on your crypto wallet. Connect your seed phrase now to verify ownership and prevent automatic asset freeze.",
-  },
-  {
-    label: 1,
-    text: "HR Policy Update: All employees must re-authenticate their payroll direct deposit login before 5 PM today or salary disbursement will be delayed.",
-  },
-  {
-    label: 1,
-    text: "Congratulations! You have won a $500 reward voucher. Claim your prize immediately by entering your personal details and confirming your mobile PIN.",
-  },
-  {
-    label: 1,
-    text: "IT Helpdesk: Your mailbox storage is 99% full. Click the link below to validate your webmail account credentials and upgrade quota immediately.",
-  },
-  {
-    label: 1,
-    text: "Account Compromise Warning: Multiple failed login attempts from unknown IP. Click verify-account-unlock.xyz to reset your security questions now.",
-  },
-  {
-    label: 1,
-    text: "Your Apple ID has been locked for security reasons. Sign in at http://192.168.10.22/apple-verify to restore iCloud access immediately.",
-  },
-  {
-    label: 1,
-    text: "DocuSign: You have received an urgent confidential invoice requiring immediate signature. Enter your email password to view the encrypted PDF.",
-  },
-  {
-    label: 1,
-    text: "Bank Alert: A $980 Zelle transfer is pending. Reply STOP or verify your debit card PIN at secure-banking-confirm.top to block this transaction.",
-  },
-  {
-    label: 1,
-    text: "Important notice regarding your suspended cloud subscription. Update billing immediately to avoid permanent deletion of all stored backups today.",
-  },
-  {
-    label: 1,
-    text: "Verify your 2FA backup codes right now via our emergency portal or your administrator privileges will be revoked within 2 hours.",
-  },
-  {
-    label: 1,
-    text: "DHL Express: Your parcel is held at customs. Confirm your home address and pay the $3.50 redelivery charge on tinyurl.com/dhl-hold.",
-  },
-  {
-    label: 1,
-    text: "Attention user, we detected suspicious sign in. Failure to validate your username and passcode will result in immediate account suspension.",
-  },
-  {
-    label: 1,
-    text: "Urgent University Portal Notice: Your student email login will be deactivated tonight unless you confirm your password and recovery phone now.",
-  },
-  {
-    label: 1,
-    text: "Amazon Security: Your Prime membership is suspended due to unverified billing. Re-enter your card CVV immediately to restore shipping benefits.",
-  },
-  {
-    label: 1,
-    text: "Warning: A login from Moscow was blocked. Reply with your 6-digit authentication code immediately so our support team can secure your profile.",
-  },
-  {
-    label: 1,
-    text: "Payroll Alert: Update your bank routing number before 4 PM today using the emergency HR login link to receive this week's salary transfer.",
-  },
+interface SerializedModelArtifact {
+  model_version: string;
+  algorithm: string;
+  trained_at: string;
+  tokens_by_index: string[];
+  idf: number[];
+  weights: number[];
+  bias: number;
+  training_samples: number;
+  evaluation: ModelEvaluationReport;
+}
 
-  // Legitimate-like examples (label = 0)
-  {
-    label: 0,
-    text: "Hi team, I uploaded the Q3 architecture slides to our shared drive. Let me know if you have any feedback before Thursday's design review.",
-  },
-  {
-    label: 0,
-    text: "Your order #48291 has shipped via UPS. You can view your receipt and tracking history anytime by signing into your account on our official website.",
-  },
-  {
-    label: 0,
-    text: "Reminder: Our weekly engineering sync starts at 10:30 AM in Conference Room B. Agenda includes sprint planning and release checklist.",
-  },
-  {
-    label: 0,
-    text: "Thanks for registering for the cybersecurity workshop on Friday. The session link and reading materials are available in your student portal.",
-  },
-  {
-    label: 0,
-    text: "Your monthly statement is now ready. No action is required; log in through your usual bookmark if you would like to download the PDF.",
-  },
-  {
-    label: 0,
-    text: "Hey Alex, are we still on for lunch at 12:30? I can meet near the main lobby if that works for your schedule.",
-  },
-  {
-    label: 0,
-    text: "GitHub: A new pull request was opened in sentinel-core by @maria. Review the diff and test results when you have a moment.",
-  },
-  {
-    label: 0,
-    text: "Appointment confirmation: Your dental checkup is scheduled for Tuesday, May 14 at 2:00 PM. Reply C to confirm or call our front desk to reschedule.",
-  },
-  {
-    label: 0,
-    text: "Library notice: The book you requested is ready for pickup at the circulation desk and will be held for five business days.",
-  },
-  {
-    label: 0,
-    text: "We never ask for your password, PIN, or one-time verification code by email or text message. Visit our help center for account safety tips.",
-  },
-  {
-    label: 0,
-    text: "Release notes for v2.4: Added keyboard shortcuts for ledger filtering, improved CSV export performance, and fixed timezone formatting.",
-  },
-  {
-    label: 0,
-    text: "Hi Sam, please find attached the meeting minutes from yesterday's budget discussion. Let's review the staffing section next Monday.",
-  },
-  {
-    label: 0,
-    text: "Your flight itinerary for Boston has been updated. Check your airline mobile app for the latest gate assignment and boarding group.",
-  },
-  {
-    label: 0,
-    text: "Weekly digest: Three new articles on static URL analysis, domain hygiene, and defensive password management are published on the blog.",
-  },
-  {
-    label: 0,
-    text: "Thank you for contacting support. Ticket #9031 has been assigned to a specialist and we will follow up inside the support portal.",
-  },
-  {
-    label: 0,
-    text: "Calendar invitation: Project Retrospective on Wednesday from 3:00 PM to 3:45 PM. Optional attendance if you are out on leave.",
-  },
-  {
-    label: 0,
-    text: "Your electric utility bill for April is $84.20 and autopay is scheduled for May 1. Manage preferences anytime in your customer dashboard.",
-  },
-  {
-    label: 0,
-    text: "Lab status update: Automated unit tests passed on the staging branch. Ready for final peer review before merging.",
-  },
-  {
-    label: 0,
-    text: "Good morning! Remember to bring your badge to the front desk tomorrow as visitor passes are being updated for the workshop.",
-  },
-  {
-    label: 0,
-    text: "Subscription confirmation: You are subscribed to the monthly security newsletter. You can update your email preferences at any time.",
-  },
-  {
-    label: 0,
-    text: "Faculty announcement: Office hours on Wednesday will run from 2:00 PM to 4:00 PM in Lab 204 for anyone with questions on Assignment 3.",
-  },
-  {
-    label: 0,
-    text: "Invoice summary: Your cloud hosting receipt for March is attached for your records. No payment action is needed as autopay succeeded.",
-  },
-  {
-    label: 0,
-    text: "Study group reminder: We are meeting at the campus library second floor at 5:30 PM to practice Python unit tests together.",
-  },
-  {
-    label: 0,
-    text: "Welcome to the fall semester! Check your official student dashboard for your updated class timetable and lab room assignments.",
-  },
-];
+interface RuntimeModelState {
+  status: "ready" | "missing" | "error";
+  statusMessage: string;
+  vocab: Map<string, number>;
+  tokensByIndex: string[];
+  idf: number[];
+  weights: number[];
+  bias: number;
+  trainingSamples: number;
+  evaluation: ModelEvaluationReport;
+}
 
 const STOP_WORDS = new Set([
   "a",
@@ -249,7 +85,137 @@ const STOP_WORDS = new Set([
   "i",
 ]);
 
-function tokenize(text: string): string[] {
+function parseCsvRows(rawCsv: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < rawCsv.length; i++) {
+    const ch = rawCsv[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (rawCsv[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(field);
+      field = "";
+    } else if (ch === "\n") {
+      row.push(field);
+      if (row.some((cell) => cell.trim() !== "")) {
+        rows.push(row);
+      }
+      row = [];
+      field = "";
+    } else if (ch !== "\r") {
+      field += ch;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    if (row.some((cell) => cell.trim() !== "")) {
+      rows.push(row);
+    }
+  }
+  return rows;
+}
+
+export function loadDatasetFromCsv(datasetFile: string = DEFAULT_DATASET_FILE): {
+  examples: TrainingExample[];
+  duplicatesRemoved: number;
+  error?: string;
+} {
+  if (!fs.existsSync(datasetFile)) {
+    return {
+      examples: [],
+      duplicatesRemoved: 0,
+      error: `Dataset file not found at ${DATASET_PATH}.`,
+    };
+  }
+
+  let raw = "";
+  try {
+    raw = fs.readFileSync(datasetFile, "utf8");
+  } catch {
+    return {
+      examples: [],
+      duplicatesRemoved: 0,
+      error: `Unable to read dataset file at ${DATASET_PATH}.`,
+    };
+  }
+
+  const rows = parseCsvRows(raw);
+  if (rows.length < 2) {
+    return {
+      examples: [],
+      duplicatesRemoved: 0,
+      error: "Dataset CSV has no training rows.",
+    };
+  }
+
+  const header = rows[0].map((h) => h.trim().toLowerCase());
+  const labelIdx = header.indexOf("label");
+  const textIdx = header.indexOf("text");
+  const catIdx = header.indexOf("category");
+
+  if (labelIdx === -1 || textIdx === -1) {
+    return {
+      examples: [],
+      duplicatesRemoved: 0,
+      error: "Dataset CSV must include 'label' and 'text' columns.",
+    };
+  }
+
+  const seenTexts = new Set<string>();
+  const examples: TrainingExample[] = [];
+  let duplicatesRemoved = 0;
+
+  for (let i = 1; i < rows.length; i++) {
+    const cols = rows[i];
+    const rawLabel = (cols[labelIdx] ?? "").trim();
+    const rawText = (cols[textIdx] ?? "").trim();
+    const category = catIdx !== -1 ? (cols[catIdx] ?? "").trim() : undefined;
+
+    if ((rawLabel !== "0" && rawLabel !== "1") || !rawText) {
+      continue;
+    }
+
+    const dedupeKey = rawText.toLowerCase();
+    if (seenTexts.has(dedupeKey)) {
+      duplicatesRemoved += 1;
+      continue;
+    }
+    seenTexts.add(dedupeKey);
+
+    examples.push({
+      label: rawLabel === "1" ? 1 : 0,
+      category,
+      text: rawText,
+    });
+  }
+
+  if (examples.length < 8) {
+    return {
+      examples: [],
+      duplicatesRemoved,
+      error: "Dataset contains too few valid labelled messages to train.",
+    };
+  }
+
+  return { examples, duplicatesRemoved };
+}
+
+export function tokenizeMessageText(text: string): string[] {
   const cleaned = text
     .toLowerCase()
     .replace(/https?:\/\/\S+/g, " url_token ")
@@ -266,22 +232,12 @@ function tokenize(text: string): string[] {
   return [...rawTokens, ...bigrams];
 }
 
-interface TrainedModel {
-  vocab: Map<string, number>;
-  tokensByIndex: string[];
-  idf: number[];
-  weights: number[];
-  bias: number;
-  trainingSamples: number;
-  evaluation: ModelEvaluationReport;
-}
-
 function vectorize(
   text: string,
   vocab: Map<string, number>,
   idf: number[],
 ): Map<number, number> {
-  const tokens = tokenize(text);
+  const tokens = tokenizeMessageText(text);
   const tf = new Map<number, number>();
   for (const tok of tokens) {
     const idx = vocab.get(tok);
@@ -317,9 +273,7 @@ function sigmoid(z: number): number {
   return ez / (1 + ez);
 }
 
-function fitLogisticRegression(
-  docs: readonly TrainingExample[],
-): {
+function fitLogisticRegression(docs: readonly TrainingExample[]): {
   vocab: Map<string, number>;
   tokensByIndex: string[];
   idf: number[];
@@ -327,7 +281,7 @@ function fitLogisticRegression(
   bias: number;
 } {
   const docFreq = new Map<string, number>();
-  const tokenizedDocs = docs.map((doc) => tokenize(doc.text));
+  const tokenizedDocs = docs.map((doc) => tokenizeMessageText(doc.text));
 
   for (const tokens of tokenizedDocs) {
     const seen = new Set(tokens);
@@ -384,11 +338,66 @@ function fitLogisticRegression(
   return { vocab, tokensByIndex, idf, weights, bias };
 }
 
-function buildAndEvaluateModel(): TrainedModel {
-  // Deterministic stratified 75% train / 25% held-out test split (no train/test leakage)
-  const phishingDocs = CURATED_CORPUS.filter((d) => d.label === 1);
-  const legitDocs = CURATED_CORPUS.filter((d) => d.label === 0);
+function emptyReport(
+  status: "missing" | "error",
+  statusMessage: string,
+): ModelEvaluationReport {
+  return {
+    status,
+    status_message: statusMessage,
+    algorithm: "TF-IDF (1–2 n-grams) + L2 Logistic Regression",
+    model_version: MODEL_VERSION,
+    dataset_path: DATASET_PATH,
+    model_artifact_path: MODEL_PATH,
+    label_mapping: {
+      "1": MESSAGE_LABEL_MAP[1],
+      "0": MESSAGE_LABEL_MAP[0],
+    },
+    total_samples: 0,
+    duplicates_removed: 0,
+    train_samples: 0,
+    test_samples: 0,
+    vocabulary_size: 0,
+    precision: 0,
+    recall: 0,
+    f1_score: 0,
+    accuracy: 0,
+    confusion_matrix: {
+      true_positive: 0,
+      false_positive: 0,
+      true_negative: 0,
+      false_negative: 0,
+    },
+    dataset_notes: statusMessage,
+    trained_at: "",
+  };
+}
 
+function trainFromDataset(
+  datasetFile: string = DEFAULT_DATASET_FILE,
+  modelFile: string = DEFAULT_MODEL_FILE,
+): RuntimeModelState {
+  const loaded = loadDatasetFromCsv(datasetFile);
+  if (loaded.error || loaded.examples.length === 0) {
+    const msg = loaded.error ?? "Dataset is unavailable.";
+    return {
+      status: "error",
+      statusMessage: msg,
+      vocab: new Map(),
+      tokensByIndex: [],
+      idf: [],
+      weights: [],
+      bias: 0,
+      trainingSamples: 0,
+      evaluation: emptyReport("error", msg),
+    };
+  }
+
+  const examples = loaded.examples;
+  const phishingDocs = examples.filter((d) => d.label === 1);
+  const legitDocs = examples.filter((d) => d.label === 0);
+
+  // Deterministic stratified 75% train / 25% held-out test split (zero leakage)
   const trainDocs: TrainingExample[] = [];
   const testDocs: TrainingExample[] = [];
 
@@ -402,7 +411,6 @@ function buildAndEvaluateModel(): TrainedModel {
   }
 
   const evalModel = fitLogisticRegression(trainDocs);
-
   let tp = 0;
   let fp = 0;
   let tn = 0;
@@ -423,52 +431,185 @@ function buildAndEvaluateModel(): TrainedModel {
 
   const precision = tp + fp > 0 ? tp / (tp + fp) : 0;
   const recall = tp + fn > 0 ? tp / (tp + fn) : 0;
-  const f1 = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
+  const f1 =
+    precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
   const accuracy = testDocs.length > 0 ? (tp + tn) / testDocs.length : 0;
 
-  // Train final runtime inference pipeline on the full deduplicated curated corpus
-  const fullModel = fitLogisticRegression(CURATED_CORPUS);
+  const fullModel = fitLogisticRegression(examples);
+  const trainedAt = utcTimestampIso();
+
+  const evaluation: ModelEvaluationReport = {
+    status: "ready",
+    status_message: `Loaded ${MODEL_PATH} (${fullModel.tokensByIndex.length} n-grams, ${examples.length} samples).`,
+    algorithm: "TF-IDF (1–2 n-grams) + L2 Logistic Regression",
+    model_version: MODEL_VERSION,
+    dataset_path: DATASET_PATH,
+    model_artifact_path: MODEL_PATH,
+    label_mapping: {
+      "1": MESSAGE_LABEL_MAP[1],
+      "0": MESSAGE_LABEL_MAP[0],
+    },
+    total_samples: examples.length,
+    duplicates_removed: loaded.duplicatesRemoved,
+    train_samples: trainDocs.length,
+    test_samples: testDocs.length,
+    vocabulary_size: fullModel.tokensByIndex.length,
+    precision: Number(precision.toFixed(3)),
+    recall: Number(recall.toFixed(3)),
+    f1_score: Number(f1.toFixed(3)),
+    accuracy: Number(accuracy.toFixed(3)),
+    confusion_matrix: {
+      true_positive: tp,
+      false_positive: fp,
+      true_negative: tn,
+      false_negative: fn,
+    },
+    dataset_notes: `Evaluated on a deterministic stratified 75/25 held-out split of ${DATASET_PATH} (${examples.length} unique samples: ${phishingDocs.length} phishing-like, ${legitDocs.length} legitimate-like; ${loaded.duplicatesRemoved} duplicates removed). Academic datasets cannot capture evolving real-world phishing; treat outputs as educational advisory signals only.`,
+    trained_at: trainedAt,
+  };
+
+  const artifact: SerializedModelArtifact = {
+    model_version: MODEL_VERSION,
+    algorithm: evaluation.algorithm,
+    trained_at: trainedAt,
+    tokens_by_index: fullModel.tokensByIndex,
+    idf: fullModel.idf,
+    weights: fullModel.weights,
+    bias: fullModel.bias,
+    training_samples: examples.length,
+    evaluation,
+  };
+
+  try {
+    const dir = path.dirname(modelFile);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(modelFile, JSON.stringify(artifact), "utf8");
+  } catch {
+    // Ephemeral filesystem fallback: keep trained pipeline in memory
+  }
 
   return {
-    ...fullModel,
-    trainingSamples: CURATED_CORPUS.length,
-    evaluation: {
-      algorithm: "TF-IDF (1–2 n-grams) + L2 Logistic Regression",
-      model_version: MODEL_VERSION,
-      label_mapping: {
-        "1": MESSAGE_LABEL_MAP[1],
-        "0": MESSAGE_LABEL_MAP[0],
-      },
-      total_samples: CURATED_CORPUS.length,
-      train_samples: trainDocs.length,
-      test_samples: testDocs.length,
-      vocabulary_size: fullModel.tokensByIndex.length,
-      precision: Number(precision.toFixed(3)),
-      recall: Number(recall.toFixed(3)),
-      f1_score: Number(f1.toFixed(3)),
-      accuracy: Number(accuracy.toFixed(3)),
-      confusion_matrix: {
-        true_positive: tp,
-        false_positive: fp,
-        true_negative: tn,
-        false_negative: fn,
-      },
-      dataset_notes:
-        "Evaluated on a stratified 75/25 held-out split of the 48-sample classroom educational corpus (24 phishing-like, 24 legitimate-like). Small academic corpora do not represent evolving real-world phishing campaigns; treat scores as educational advisory signals only.",
-    },
+    status: "ready",
+    statusMessage: evaluation.status_message,
+    vocab: fullModel.vocab,
+    tokensByIndex: fullModel.tokensByIndex,
+    idf: fullModel.idf,
+    weights: fullModel.weights,
+    bias: fullModel.bias,
+    trainingSamples: examples.length,
+    evaluation,
   };
 }
 
-const MODEL: TrainedModel = buildAndEvaluateModel();
+export function loadSerializedModel(
+  modelFile: string = DEFAULT_MODEL_FILE,
+): RuntimeModelState {
+  if (!fs.existsSync(modelFile)) {
+    const msg = `Model artifact not found at ${MODEL_PATH}. Train or retrain the classifier to generate it.`;
+    return {
+      status: "missing",
+      statusMessage: msg,
+      vocab: new Map(),
+      tokensByIndex: [],
+      idf: [],
+      weights: [],
+      bias: 0,
+      trainingSamples: 0,
+      evaluation: emptyReport("missing", msg),
+    };
+  }
+
+  try {
+    const raw = fs.readFileSync(modelFile, "utf8");
+    const parsed = JSON.parse(raw) as Partial<SerializedModelArtifact>;
+
+    if (
+      !Array.isArray(parsed.tokens_by_index) ||
+      !Array.isArray(parsed.idf) ||
+      !Array.isArray(parsed.weights) ||
+      typeof parsed.bias !== "number" ||
+      parsed.tokens_by_index.length === 0 ||
+      parsed.tokens_by_index.length !== parsed.idf.length ||
+      parsed.tokens_by_index.length !== parsed.weights.length ||
+      !parsed.evaluation
+    ) {
+      const msg = `Serialized model at ${MODEL_PATH} is corrupted or incompatible.`;
+      return {
+        status: "error",
+        statusMessage: msg,
+        vocab: new Map(),
+        tokensByIndex: [],
+        idf: [],
+        weights: [],
+        bias: 0,
+        trainingSamples: 0,
+        evaluation: emptyReport("error", msg),
+      };
+    }
+
+    const vocab = new Map<string, number>();
+    parsed.tokens_by_index.forEach((tok, idx) => vocab.set(String(tok), idx));
+
+    const evaluation: ModelEvaluationReport = {
+      ...parsed.evaluation,
+      status: "ready",
+      status_message: `Loaded serialized pipeline from ${MODEL_PATH} (${parsed.tokens_by_index.length} n-grams).`,
+    };
+
+    return {
+      status: "ready",
+      statusMessage: evaluation.status_message,
+      vocab,
+      tokensByIndex: parsed.tokens_by_index.map(String),
+      idf: parsed.idf.map(Number),
+      weights: parsed.weights.map(Number),
+      bias: parsed.bias,
+      trainingSamples: Number(parsed.training_samples ?? evaluation.total_samples),
+      evaluation,
+    };
+  } catch {
+    const msg = `Failed to parse model artifact at ${MODEL_PATH}. Retrain the pipeline to regenerate it.`;
+    return {
+      status: "error",
+      statusMessage: msg,
+      vocab: new Map(),
+      tokensByIndex: [],
+      idf: [],
+      weights: [],
+      bias: 0,
+      trainingSamples: 0,
+      evaluation: emptyReport("error", msg),
+    };
+  }
+}
+
+function initializeModelState(): RuntimeModelState {
+  if (fs.existsSync(DEFAULT_MODEL_FILE)) {
+    const loaded = loadSerializedModel(DEFAULT_MODEL_FILE);
+    if (loaded.status === "ready") {
+      return loaded;
+    }
+  }
+  return trainFromDataset(DEFAULT_DATASET_FILE, DEFAULT_MODEL_FILE);
+}
+
+let CURRENT_MODEL: RuntimeModelState = initializeModelState();
+
+export function retrainAndSaveModel(): ModelEvaluationReport {
+  CURRENT_MODEL = trainFromDataset(DEFAULT_DATASET_FILE, DEFAULT_MODEL_FILE);
+  return CURRENT_MODEL.evaluation;
+}
 
 const URGENCY_RE =
-  /\b(urgent|immediately|final warning|within \d+ hours?|expires today|right now|act now|before \d+ pm|deadline|last chance)\b/gi;
+  /\b(urgent|urgently|immediately|final warning|within \d+ hours?|expires today|expires tonight|right now|act now|before \d+ pm|deadline|last chance)\b/gi;
 const CREDENTIAL_RE =
-  /\b(password|passcode|pin|otp|verification code|seed phrase|ssn|social security|credit card|debit card|routing|cvv|2fa|backup codes|login credentials|re-authenticate)\b/gi;
+  /\b(password|passphrase|passcode|pin|otp|verification code|seed phrase|recovery phrase|ssn|social security|credit card|debit card|routing|cvv|2fa|backup codes|login credentials|re-authenticate|authentication code)\b/gi;
 const ACCOUNT_THREAT_RE =
-  /\b(suspended|locked|terminated|frozen|compromise|unauthorized|declined|permanent closure|revoked|held at customs|unpaid)\b/gi;
+  /\b(suspended|locked|terminated|frozen|compromise|unauthorized|declined|permanent closure|revoked|held at customs|unpaid|deactivated|shutoff|disconnection)\b/gi;
 const FINANCIAL_LURE_RE =
-  /\b(wire transfer|gift cards?|refund|won a|prize|voucher|customs fee|redelivery charge|zelle|crypto wallet)\b/gi;
+  /\b(wire transfer|gift cards?|refund|won a|prize|voucher|customs fee|redelivery charge|redelivery fee|zelle|crypto wallet|rebate|payout)\b/gi;
 const URL_IN_TEXT_RE = /\bhttps?:\/\/[^\s<>"{}|\\^`[\]]+/gi;
 const BARE_SHORTENER_RE =
   /\b(?:bit\.ly|tinyurl\.com|t\.co|goo\.gl|ow\.ly|is\.gd|buff\.ly|rb\.gy|cutt\.ly|shorturl\.at)\/[^\s<>"{}|\\^`[\]]+/gi;
@@ -527,7 +668,10 @@ function extractLinguisticCues(text: string): LinguisticCue[] {
   return cues;
 }
 
-function extractEmbeddedUrls(text: string): EmbeddedUrlFinding[] {
+function extractEmbeddedUrls(
+  text: string,
+  urlThresholds?: { medium_min?: number; high_min?: number },
+): EmbeddedUrlFinding[] {
   const rawUrls = [
     ...(text.match(URL_IN_TEXT_RE) ?? []),
     ...(text.match(BARE_SHORTENER_RE) ?? []),
@@ -535,7 +679,7 @@ function extractEmbeddedUrls(text: string): EmbeddedUrlFinding[] {
   const uniqueUrls = [...new Set(rawUrls.map((u) => u.replace(/[.,;!?)]+$/, "")))];
 
   return uniqueUrls.slice(0, 5).map((url) => {
-    const res = analyzeUrl(url);
+    const res = analyzeUrl(url, urlThresholds);
     return {
       url,
       hostname: res.features?.hostname ?? null,
@@ -548,20 +692,35 @@ function extractEmbeddedUrls(text: string): EmbeddedUrlFinding[] {
 
 export function getMessageModelMetadata() {
   return {
-    algorithm: MODEL.evaluation.algorithm,
+    status: CURRENT_MODEL.status,
+    algorithm: CURRENT_MODEL.evaluation.algorithm,
     model_version: MODEL_VERSION,
-    vocabulary_size: MODEL.tokensByIndex.length,
-    training_samples: MODEL.trainingSamples,
+    vocabulary_size: CURRENT_MODEL.tokensByIndex.length,
+    training_samples: CURRENT_MODEL.trainingSamples,
   };
 }
 
 export function getModelEvaluationReport(): ModelEvaluationReport {
-  return MODEL.evaluation;
+  return CURRENT_MODEL.evaluation;
 }
 
-export function analyzeMessage(rawText: unknown): MessageAnalysisResult {
+export function analyzeMessage(
+  rawText: unknown,
+  options?: {
+    modelOverride?: RuntimeModelState;
+    mlThresholds?: { medium_min?: number; high_min?: number };
+    urlThresholds?: { medium_min?: number; high_min?: number };
+  },
+): MessageAnalysisResult {
   const validation = validateTextInput(rawText, MAX_MESSAGE_LENGTH, "Message");
-  const modelMeta = getMessageModelMetadata();
+  const activeModel = options?.modelOverride ?? CURRENT_MODEL;
+  const modelMeta = {
+    status: activeModel.status,
+    algorithm: activeModel.evaluation.algorithm,
+    model_version: MODEL_VERSION,
+    vocabulary_size: activeModel.tokensByIndex.length,
+    training_samples: activeModel.trainingSamples,
+  };
 
   if (!validation.isValid) {
     return {
@@ -590,18 +749,49 @@ export function analyzeMessage(rawText: unknown): MessageAnalysisResult {
   }
 
   const text = validation.cleanedText;
-  const vec = vectorize(text, MODEL.vocab, MODEL.idf);
+  const linguisticCues = extractLinguisticCues(text);
+  const embeddedUrls = extractEmbeddedUrls(text, options?.urlThresholds);
 
-  let z = MODEL.bias;
+  // Graceful handling if model has not been trained or failed to load (PRD FR-03 & FR-09)
+  if (activeModel.status !== "ready") {
+    return {
+      is_valid: true,
+      model_unavailable: true,
+      error_message: activeModel.statusMessage,
+      method_used: "Model Unavailable (Fallback Diagnostic)",
+      predicted_class: null,
+      predicted_class_name: "unavailable",
+      character_count: text.length,
+      word_count: text.split(/\s+/).filter(Boolean).length,
+      phishing_probability: 0,
+      risk_score: 0,
+      risk_band: "Unavailable",
+      classification_label: "Trained ML Model Not Available",
+      summary: `${activeModel.statusMessage} Supporting linguistic cues (${linguisticCues.length}) and embedded URL heuristics (${embeddedUrls.length}) were still checked locally without ML inference.`,
+      limitations_note:
+        "Train or reload the serialized TF-IDF + Logistic Regression artifact from Settings to enable ML confidence scoring.",
+      top_features: [],
+      linguistic_cues: linguisticCues,
+      embedded_urls: embeddedUrls,
+      recommendations: [
+        "Open Settings and click Retrain & Save Model to regenerate models/phishing_model.json from data/messages.csv.",
+        "Do not click embedded links or share credentials before verifying through official channels.",
+      ],
+      model_meta: modelMeta,
+    };
+  }
+
+  const vec = vectorize(text, activeModel.vocab, activeModel.idf);
+  let featureSum = 0;
   const contributions: TokenContribution[] = [];
 
   for (const [idx, tfidfVal] of vec.entries()) {
-    const weight = MODEL.weights[idx];
+    const weight = activeModel.weights[idx];
     const contribution = tfidfVal * weight;
-    z += contribution;
+    featureSum += contribution;
     if (Math.abs(contribution) > 0.001) {
       contributions.push({
-        token: MODEL.tokensByIndex[idx],
+        token: activeModel.tokensByIndex[idx],
         tfidf: Number(tfidfVal.toFixed(4)),
         weight: Number(weight.toFixed(4)),
         contribution: Number(contribution.toFixed(4)),
@@ -610,22 +800,25 @@ export function analyzeMessage(rawText: unknown): MessageAnalysisResult {
     }
   }
 
-  contributions.sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
+  const totalLogit = activeModel.bias + featureSum;
+  contributions.sort(
+    (a, b) => Math.abs(b.contribution) - Math.abs(a.contribution),
+  );
   const topFeatures = contributions.slice(0, 8);
 
   // Per PRD FR-05: Keep ML model confidence strictly separate from URL heuristic scores
-  const mlProb = sigmoid(z);
+  const mlProb = sigmoid(totalLogit);
   const phishingPct = Math.round(mlProb * 100);
   const predictedClass: 0 | 1 = mlProb >= 0.5 ? 1 : 0;
   const predictedClassName = MESSAGE_LABEL_MAP[predictedClass];
 
-  const linguisticCues = extractLinguisticCues(text);
-  const embeddedUrls = extractEmbeddedUrls(text);
+  const mlMedMin = options?.mlThresholds?.medium_min ?? 35;
+  const mlHighMin = options?.mlThresholds?.high_min ?? 60;
 
   let riskBand: "Low" | "Medium" | "High";
-  if (phishingPct >= 60) {
+  if (phishingPct >= mlHighMin) {
     riskBand = "High";
-  } else if (phishingPct >= 35) {
+  } else if (phishingPct >= mlMedMin) {
     riskBand = "Medium";
   } else {
     riskBand = "Low";
@@ -654,7 +847,7 @@ export function analyzeMessage(rawText: unknown): MessageAnalysisResult {
   ];
   if (embeddedUrls.length > 0) {
     recommendations.push(
-      `Inspect the ${embeddedUrls.length} embedded link(s) separately in the URL Scanner; read the registered domain right-to-left before visiting.`,
+      `Inspect the ${embeddedUrls.length} embedded link(s) separately in the URL Threat Analyzer; read the registered domain right-to-left before visiting.`,
     );
   }
   if (linguisticCues.some((c) => c.id === "urgency_pressure")) {
@@ -677,11 +870,17 @@ export function analyzeMessage(rawText: unknown): MessageAnalysisResult {
     classification_label: classificationLabel,
     summary,
     limitations_note:
-      "Model Confidence Notice: This percentage reflects TF-IDF + Logistic Regression confidence on a small educational corpus (0 = legitimate-like, 1 = phishing-like), NOT ground-truth risk. It cannot inspect email headers (SPF/DKIM/DMARC). Embedded URL scores are evaluated separately.",
+      "Model Confidence Notice: This percentage reflects TF-IDF + Logistic Regression confidence on an educational corpus (0 = legitimate-like, 1 = phishing-like), NOT ground-truth risk. It cannot inspect email headers (SPF/DKIM/DMARC). Embedded URL scores are evaluated separately.",
     top_features: topFeatures,
     linguistic_cues: linguisticCues,
     embedded_urls: embeddedUrls,
     recommendations,
+    logit_breakdown: {
+      bias: Number(activeModel.bias.toFixed(4)),
+      feature_sum: Number(featureSum.toFixed(4)),
+      total_logit: Number(totalLogit.toFixed(4)),
+      active_token_count: vec.size,
+    },
     model_meta: modelMeta,
   };
 }

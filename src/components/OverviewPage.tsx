@@ -70,7 +70,7 @@ export function OverviewPage({
             <button
               type="button"
               className="sentinel-btn sentinel-btn--primary"
-              onClick={() => onNavigate("URL Scanner")}
+              onClick={() => onNavigate("URL Threat Analyzer")}
             >
               Scan a URL
             </button>
@@ -191,41 +191,43 @@ export function OverviewPage({
                 <button
                   type="button"
                   className="sentinel-btn sentinel-btn--secondary"
-                  onClick={() => onNavigate("Cyber Academy")}
+                  onClick={() => onNavigate("Cyber Awareness Academy")}
                 >
                   Cyber Academy
                 </button>
               </div>
             </div>
           ) : (
-            <table className="sentinel-ledger">
-              <thead>
-                <tr>
-                  <th>Metric / Band</th>
-                  <th className="num">Count</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>URL Low Heuristic Band</td>
-                  <td className="num">{urlBands.Low}</td>
-                </tr>
-                <tr>
-                  <td>URL Medium Heuristic Band</td>
-                  <td className="num">{urlBands.Medium}</td>
-                </tr>
-                <tr>
-                  <td>URL High Heuristic Band</td>
-                  <td className="num">{urlBands.High}</td>
-                </tr>
-                {(stats?.category_counts ?? []).slice(0, 3).map((item) => (
-                  <tr key={item.category}>
-                    <td>{item.category}</td>
-                    <td className="num">{item.count}</td>
+            <div className="sentinel-table-scroll">
+              <table className="sentinel-ledger">
+                <thead>
+                  <tr>
+                    <th>Metric / Band</th>
+                    <th className="num">Count</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>URL Low Heuristic Band</td>
+                    <td className="num">{urlBands.Low}</td>
+                  </tr>
+                  <tr>
+                    <td>URL Medium Heuristic Band</td>
+                    <td className="num">{urlBands.Medium}</td>
+                  </tr>
+                  <tr>
+                    <td>URL High Heuristic Band</td>
+                    <td className="num">{urlBands.High}</td>
+                  </tr>
+                  {(stats?.category_counts ?? []).slice(0, 3).map((item) => (
+                    <tr key={item.category}>
+                      <td>{item.category}</td>
+                      <td className="num">{item.count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </section>

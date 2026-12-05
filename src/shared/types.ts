@@ -39,7 +39,7 @@ export interface UrlFeatures {
 export interface UrlAnalysisResult {
   is_valid: boolean;
   error_message: string | null;
-  method_used?: string;
+  method_used: string;
   features: UrlFeatures | null;
   indicators: UrlIndicator[];
   heuristic_score: number;
@@ -77,10 +77,15 @@ export interface EmbeddedUrlFinding {
 }
 
 export interface ModelEvaluationReport {
+  status: "ready" | "missing" | "error";
+  status_message: string;
   algorithm: string;
   model_version: string;
+  dataset_path: string;
+  model_artifact_path: string;
   label_mapping: Record<string, string>;
   total_samples: number;
+  duplicates_removed: number;
   train_samples: number;
   test_samples: number;
   vocabulary_size: number;
@@ -95,11 +100,13 @@ export interface ModelEvaluationReport {
     false_negative: number;
   };
   dataset_notes: string;
+  trained_at: string;
 }
 
 export interface MessageAnalysisResult {
   is_valid: boolean;
   error_message: string | null;
+  model_unavailable?: boolean;
   method_used: string;
   predicted_class: 0 | 1 | null;
   predicted_class_name: string;
@@ -107,7 +114,7 @@ export interface MessageAnalysisResult {
   word_count: number;
   phishing_probability: number;
   risk_score: number;
-  risk_band: "Low" | "Medium" | "High" | "Invalid";
+  risk_band: "Low" | "Medium" | "High" | "Invalid" | "Unavailable";
   classification_label: string;
   summary: string;
   limitations_note: string;
@@ -115,7 +122,14 @@ export interface MessageAnalysisResult {
   linguistic_cues: LinguisticCue[];
   embedded_urls: EmbeddedUrlFinding[];
   recommendations: string[];
+  logit_breakdown?: {
+    bias: number;
+    feature_sum: number;
+    total_logit: number;
+    active_token_count: number;
+  };
   model_meta: {
+    status: "ready" | "missing" | "error";
     algorithm: string;
     model_version: string;
     vocabulary_size: number;
@@ -148,7 +162,10 @@ export interface AnalyticsSummary {
   total_scans: number;
   url_scans: number;
   message_scans: number;
+  potential_phishing_count: number;
   average_score: number;
+  url_average_score: number;
+  message_average_confidence: number;
   band_distribution: {
     Low: number;
     Medium: number;
@@ -176,4 +193,15 @@ export interface AnalyticsSummary {
     risk_band: RiskBand;
     timestamp: string;
   }>;
+}
+
+export interface AppSettings {
+  url_medium_threshold: number;
+  url_high_threshold: number;
+  ml_medium_threshold: number;
+  ml_high_threshold: number;
+  privacy_hash_only: boolean;
+  database_path: string;
+  model_path: string;
+  dataset_path: string;
 }

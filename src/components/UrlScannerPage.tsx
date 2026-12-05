@@ -12,7 +12,8 @@ import {
   URL_SUBDOMAIN_THRESHOLD,
 } from "../shared/config.ts";
 import type { UrlAnalysisResult } from "../shared/types.ts";
-import { PageHeader } from "./PageHeader.tsx";
+import { CopyButton } from "./CopyButton.tsx";
+import { PageHeader, type PageName } from "./PageHeader.tsx";
 
 const SAMPLE_URLS: Array<{ label: string; url: string }> = [
   { label: "Clean HTTPS domain", url: "https://www.python.org/downloads/" },
@@ -51,7 +52,13 @@ function bandStateClass(band: string): string {
   return "sentinel-state";
 }
 
-export function UrlScannerPage() {
+export function UrlScannerPage({
+  onResult,
+  onNavigate,
+}: {
+  onResult?: (result: UrlAnalysisResult) => void;
+  onNavigate?: (page: PageName) => void;
+} = {}) {
   const [urlInput, setUrlInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<UrlAnalysisResult | null>(null);
@@ -73,6 +80,7 @@ export function UrlScannerPage() {
         setErrorText(data.error_message ?? "Unable to parse URL input.");
       } else {
         setResult(data);
+        onResult?.(data);
       }
     } catch {
       setErrorText("Network error while contacting the local analysis server.");
@@ -91,8 +99,8 @@ export function UrlScannerPage() {
   return (
     <div className="sentinel-main-view">
       <PageHeader
-        page="URL Scanner"
-        title="URL Scanner"
+        page="URL Threat Analyzer"
+        title="URL Threat Analyzer"
         subtitle="Static syntax inspection without network requests, DNS lookups, or browser execution"
       />
 
@@ -114,6 +122,8 @@ export function UrlScannerPage() {
               placeholder="Paste a URL to inspect (e.g., https://example.com/login)"
               value={urlInput}
               maxLength={MAX_URL_LENGTH + 64}
+              aria-invalid={Boolean(errorText)}
+              aria-describedby={errorText ? "sentinel-url-error" : undefined}
               onChange={(e) => setUrlInput(e.target.value)}
             />
             <button
@@ -121,6 +131,7 @@ export function UrlScannerPage() {
               className="sentinel-btn sentinel-btn--primary"
               disabled={loading}
             >
+              {loading && <span className="sentinel-spinner" aria-hidden="true" />}
               {loading ? "Analyzing..." : "Analyze URL"}
             </button>
             {(urlInput || result || errorText) && (
@@ -157,7 +168,7 @@ export function UrlScannerPage() {
         </div>
 
         {errorText && (
-          <div className="sentinel-alert sentinel-alert--error" role="alert">
+          <div id="sentinel-url-error" className="sentinel-alert sentinel-alert--error" role="alert">
             <span className="sentinel-state sentinel-state--negative">Invalid input</span>
             <p className="sentinel-alert-body">{errorText}</p>
           </div>
@@ -203,6 +214,22 @@ export function UrlScannerPage() {
 
             <p className="sentinel-lesson-body">{result.summary}</p>
             <p className="sentinel-muted-note">{result.limitations_note}</p>
+            <div className="sentinel-btn-row">
+              <CopyButton
+                text={result.features.normalized_url}
+                label="Copy Normalized URL"
+                ariaLabel="Copy normalized URL to clipboard"
+              />
+              {onNavigate && (
+                <button
+                  type="button"
+                  className="sentinel-btn sentinel-btn--secondary"
+                  onClick={() => onNavigate("Explainable AI")}
+                >
+                  Inspect Weight Math in Explainable AI
+                </button>
+              )}
+            </div>
           </section>
 
           <section className="sentinel-split-2-1">
@@ -220,40 +247,42 @@ export function UrlScannerPage() {
                   </p>
                 </div>
               ) : (
-                <table className="sentinel-ledger">
-                  <thead>
-                    <tr>
-                      <th>Indicator &amp; evidence</th>
-                      <th>Severity</th>
-                      <th className="num">Weight</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {result.indicators.map((ind) => (
-                      <tr key={ind.id}>
-                        <td>
-                          <strong>{ind.name}</strong>
-                          <span className="sentinel-ledger-sub">{ind.evidence}</span>
-                          <span className="sentinel-indicator-explain">{ind.explanation}</span>
-                        </td>
-                        <td>
-                          <span
-                            className={`sentinel-state ${
-                              ind.severity === "high"
-                                ? "sentinel-state--negative"
-                                : ind.severity === "medium"
-                                  ? "sentinel-state--amber"
-                                  : ""
-                            }`}
-                          >
-                            {ind.severity}
-                          </span>
-                        </td>
-                        <td className="num">+{ind.weight}</td>
+                <div className="sentinel-table-scroll">
+                  <table className="sentinel-ledger">
+                    <thead>
+                      <tr>
+                        <th>Indicator &amp; evidence</th>
+                        <th>Severity</th>
+                        <th className="num">Weight</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {result.indicators.map((ind) => (
+                        <tr key={ind.id}>
+                          <td>
+                            <strong>{ind.name}</strong>
+                            <span className="sentinel-ledger-sub">{ind.evidence}</span>
+                            <span className="sentinel-indicator-explain">{ind.explanation}</span>
+                          </td>
+                          <td>
+                            <span
+                              className={`sentinel-state ${
+                                ind.severity === "high"
+                                  ? "sentinel-state--negative"
+                                  : ind.severity === "medium"
+                                    ? "sentinel-state--amber"
+                                    : ""
+                              }`}
+                            >
+                              {ind.severity}
+                            </span>
+                          </td>
+                          <td className="num">+{ind.weight}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
 
@@ -264,38 +293,40 @@ export function UrlScannerPage() {
                   {result.features.scheme_assumed ? "Scheme assumed https" : result.features.scheme}
                 </span>
               </div>
-              <table className="sentinel-ledger">
-                <tbody>
-                  <tr>
-                    <td>Hostname</td>
-                    <td className="num">{result.features.hostname}</td>
-                  </tr>
-                  <tr>
-                    <td>Scheme</td>
-                    <td className="num">{result.features.scheme}</td>
-                  </tr>
-                  <tr>
-                    <td>Port</td>
-                    <td className="num">{result.features.port ?? "Default"}</td>
-                  </tr>
-                  <tr>
-                    <td>TLD</td>
-                    <td className="num">{result.features.tld ? `.${result.features.tld}` : "None (IP)"}</td>
-                  </tr>
-                  <tr>
-                    <td>Subdomain depth</td>
-                    <td className="num">{result.features.subdomain_count}</td>
-                  </tr>
-                  <tr>
-                    <td>URL length</td>
-                    <td className="num">{result.features.url_length} chars</td>
-                  </tr>
-                  <tr>
-                    <td>Percent-encodings</td>
-                    <td className="num">{result.features.percent_encoding_count}</td>
-                  </tr>
-                </tbody>
-              </table>
+              <div className="sentinel-table-scroll">
+                <table className="sentinel-ledger">
+                  <tbody>
+                    <tr>
+                      <td>Hostname</td>
+                      <td className="num">{result.features.hostname}</td>
+                    </tr>
+                    <tr>
+                      <td>Scheme</td>
+                      <td className="num">{result.features.scheme}</td>
+                    </tr>
+                    <tr>
+                      <td>Port</td>
+                      <td className="num">{result.features.port ?? "Default"}</td>
+                    </tr>
+                    <tr>
+                      <td>TLD</td>
+                      <td className="num">{result.features.tld ? `.${result.features.tld}` : "None (IP)"}</td>
+                    </tr>
+                    <tr>
+                      <td>Subdomain depth</td>
+                      <td className="num">{result.features.subdomain_count}</td>
+                    </tr>
+                    <tr>
+                      <td>URL length</td>
+                      <td className="num">{result.features.url_length} chars</td>
+                    </tr>
+                    <tr>
+                      <td>Percent-encodings</td>
+                      <td className="num">{result.features.percent_encoding_count}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
 
               <div className="sentinel-divider" />
 
@@ -350,30 +381,32 @@ export function UrlScannerPage() {
         </div>
 
         {showRules && (
-          <table className="sentinel-ledger">
-            <thead>
-              <tr>
-                <th>Indicator</th>
-                <th className="num">Weight</th>
-              </tr>
-            </thead>
-            <tbody>
-              {weightEntries.map(([key, weight]) => {
-                const [label, note] = INDICATOR_LABELS[key] ?? [key, "Configured rule"];
-                return (
-                  <tr key={key}>
-                    <td>
-                      {label}
-                      <span className="sentinel-ledger-sub">
-                        {key} · {note}
-                      </span>
-                    </td>
-                    <td className="num">{weight}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="sentinel-table-scroll">
+            <table className="sentinel-ledger">
+              <thead>
+                <tr>
+                  <th>Indicator</th>
+                  <th className="num">Weight</th>
+                </tr>
+              </thead>
+              <tbody>
+                {weightEntries.map(([key, weight]) => {
+                  const [label, note] = INDICATOR_LABELS[key] ?? [key, "Configured rule"];
+                  return (
+                    <tr key={key}>
+                      <td>
+                        {label}
+                        <span className="sentinel-ledger-sub">
+                          {key} · {note}
+                        </span>
+                      </td>
+                      <td className="num">{weight}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </div>

@@ -13,10 +13,11 @@ __pycache__/
 .env
 .env.*
 
-# Local databases (avoid committing user scan history)
+# Local databases & scan logs (avoid committing user scan history)
 *.db
 *.sqlite
 *.sqlite3
+data/scan_history.json
 
 # PentAGI installer binaries (large, re-downloadable)
 /pentagi/
@@ -30,3 +31,5 @@ __pycache__/
 .DS_Store
 Thumbs.db
 node_modules
+dist/
+

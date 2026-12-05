@@ -13,8 +13,11 @@ import {
 import {
   analyzeMessage,
   getModelEvaluationReport,
+  loadDatasetFromCsv,
+  loadSerializedModel,
 } from "../src/server/messageDetector.ts";
-import { scanStore } from "../src/server/store.ts";
+import { PAGE_META_LIST, resolvePageFromPath } from "../src/shared/siteConfig.ts";
+import { ScanLedgerStore } from "../src/server/store.ts";
 import { analyzeUrl } from "../src/server/urlAnalyzer.ts";
 
 // ---------------------------------------------------------------------------
@@ -78,6 +81,18 @@ test("userinfo @, punycode, and URL shortener indicators trigger", () => {
   assert.equal(shortRes.indicators.some((i) => i.id === "url_shortener"), true);
 });
 
+test("configurable risk band thresholds adjust URL risk bands", () => {
+  const lowDefault = analyzeUrl("http://example.org/welcome");
+  assert.equal(lowDefault.heuristic_score, 15);
+  assert.equal(lowDefault.risk_band, "Low");
+
+  const customBand = analyzeUrl("http://example.org/welcome", {
+    medium_min: 15,
+    high_min: 50,
+  });
+  assert.equal(customBand.risk_band, "Medium");
+});
+
 test("empty and malformed URL inputs are handled gracefully", () => {
   const badInputs: unknown[] = [
     null,
@@ -102,8 +117,18 @@ test("empty and malformed URL inputs are handled gracefully", () => {
 });
 
 // ---------------------------------------------------------------------------
-// PRD Section 12.2: Text Analyzer & ML Evaluation Tests
+// PRD Section 12.2: Dataset, Text Analyzer & ML Evaluation Tests
 // ---------------------------------------------------------------------------
+
+test("dataset CSV loads 100 deduplicated balanced examples", () => {
+  const loaded = loadDatasetFromCsv();
+  assert.equal(loaded.error, undefined);
+  assert.equal(loaded.examples.length, 100);
+  const positives = loaded.examples.filter((e) => e.label === 1).length;
+  const negatives = loaded.examples.filter((e) => e.label === 0).length;
+  assert.equal(positives, 50);
+  assert.equal(negatives, 50);
+});
 
 test("text analyzer rejects empty and over-limit inputs", () => {
   const emptyRes = analyzeMessage("   ");
@@ -115,7 +140,7 @@ test("text analyzer rejects empty and over-limit inputs", () => {
   assert.equal(longRes.risk_band, "Invalid");
 });
 
-test("text analyzer classifies phishing-like and legitimate-like messages consistently", () => {
+test("text analyzer classifies phishing-like and legitimate-like messages with logit breakdown", () => {
   const phish = analyzeMessage(
     "URGENT: Your bank account has been suspended. Verify your password immediately at http://secure-bank-verify.tk/login.",
   );
@@ -123,6 +148,7 @@ test("text analyzer classifies phishing-like and legitimate-like messages consis
   assert.equal(phish.predicted_class, 1);
   assert.equal(phish.predicted_class_name, "phishing-like");
   assert.ok(phish.phishing_probability >= 50);
+  assert.ok(phish.logit_breakdown);
 
   const legit = analyzeMessage(
     "Hi team, I uploaded the Q3 architecture slides to our shared drive for Thursday's engineering review.",
@@ -133,9 +159,25 @@ test("text analyzer classifies phishing-like and legitimate-like messages consis
   assert.ok(legit.phishing_probability < 50);
 });
 
+test("missing model artifact is handled gracefully without crashing", () => {
+  const missingModel = loadSerializedModel("/nonexistent/path/phishing_model.json");
+  assert.equal(missingModel.status, "missing");
+
+  const res = analyzeMessage(
+    "URGENT: Verify your password now at http://192.168.1.50/login",
+    { modelOverride: missingModel },
+  );
+  assert.equal(res.is_valid, true);
+  assert.equal(res.model_unavailable, true);
+  assert.equal(res.risk_band, "Unavailable");
+  assert.ok(res.linguistic_cues.length >= 1);
+  assert.equal(res.embedded_urls.length, 1);
+});
+
 test("held-out test evaluation report includes precision, recall, F1, and confusion matrix", () => {
   const report = getModelEvaluationReport();
-  assert.equal(report.total_samples, 48);
+  assert.equal(report.status, "ready");
+  assert.equal(report.total_samples, 100);
   assert.equal(report.train_samples + report.test_samples, report.total_samples);
   assert.ok(report.precision >= 0 && report.precision <= 1);
   assert.ok(report.recall >= 0 && report.recall <= 1);
@@ -148,7 +190,7 @@ test("held-out test evaluation report includes precision, recall, F1, and confus
 });
 
 // ---------------------------------------------------------------------------
-// PRD Section 12.3: Privacy Hashing & Scan History Store Tests
+// PRD Section 12.3: Privacy Hashing & SQLite Store Tests
 // ---------------------------------------------------------------------------
 
 test("helpers validate text and produce SHA-256 digests", () => {
@@ -161,13 +203,13 @@ test("helpers validate text and produce SHA-256 digests", () => {
   assert.equal(shortHashReference("https://example.com", 12), digest.slice(0, 12));
 });
 
-test("scan store records privacy-hashed metadata without storing raw plaintext input", () => {
-  scanStore.clearAll();
+test("SQLite scan store uses parameterized queries, enforces privacy, and persists settings", () => {
+  const store = new ScanLedgerStore(":memory:");
   const secretMessage = "Sensitive private message body with password123";
   const digest = hashInputSha256(secretMessage);
   const ref = shortHashReference(secretMessage);
 
-  scanStore.recordScan({
+  const inserted = store.recordScan({
     sha256: digest,
     reference: ref,
     scan_type: "message",
@@ -180,7 +222,13 @@ test("scan store records privacy-hashed metadata without storing raw plaintext i
     timestamp: "2026-12-05T12:00:00+00:00",
   });
 
-  const entries = scanStore.listEntries();
+  // SQL injection-like search filter should safely return 0 rows, not error or dump table
+  const sqlInjectionFilter = store.listEntries({
+    query: "' OR 1=1 --",
+  });
+  assert.equal(sqlInjectionFilter.length, 0);
+
+  const entries = store.listEntries();
   assert.equal(entries.length, 1);
   assert.equal(entries[0].reference, ref);
   assert.equal(entries[0].model_version, "tfidf-lr-1.0");
@@ -189,9 +237,45 @@ test("scan store records privacy-hashed metadata without storing raw plaintext i
   assert.equal(serialized.includes("password123"), false);
   assert.equal(serialized.includes("Sensitive private message"), false);
 
-  const csv = scanStore.exportCsv();
+  const analytics = store.getAnalytics();
+  assert.equal(analytics.potential_phishing_count, 1);
+  assert.equal(analytics.message_average_confidence, 82);
+  assert.equal(analytics.url_average_score, 0);
+
+  const csv = store.exportCsv();
   assert.equal(csv.includes("scan_id,reference_hash,sha256"), true);
   assert.equal(csv.includes(ref), true);
 
-  scanStore.clearAll();
+  const updatedSettings = store.updateSettings({
+    url_medium_threshold: 30,
+    url_high_threshold: 70,
+  });
+  assert.equal(updatedSettings.url_medium_threshold, 30);
+  assert.equal(updatedSettings.url_high_threshold, 70);
+
+  assert.equal(store.deleteEntry(inserted.id), true);
+  assert.equal(store.listEntries().length, 0);
 });
+
+test("page titles are under 60 chars, meta descriptions are 120-160 chars, and unknown paths resolve to 404", () => {
+  const titles = new Set<string>();
+  const descriptions = new Set<string>();
+
+  for (const meta of PAGE_META_LIST) {
+    assert.ok(meta.title.endsWith(" | SENTINEL AI"), `Title format invalid: ${meta.title}`);
+    assert.ok(meta.title.length < 60, `Title too long (${meta.title.length}): ${meta.title}`);
+    assert.ok(
+      meta.description.length >= 120 && meta.description.length <= 160,
+      `Description length out of 120-160 range (${meta.description.length}): ${meta.page}`,
+    );
+    assert.equal(titles.has(meta.title), false, `Duplicate title: ${meta.title}`);
+    assert.equal(descriptions.has(meta.description), false, `Duplicate description: ${meta.page}`);
+    titles.add(meta.title);
+    descriptions.add(meta.description);
+  }
+
+  assert.equal(resolvePageFromPath("/"), "Overview");
+  assert.equal(resolvePageFromPath("/privacy-policy/"), "Privacy Policy");
+  assert.equal(resolvePageFromPath("/does-not-exist"), "Not Found");
+});
+

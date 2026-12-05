@@ -6,7 +6,7 @@
  */
 
 export const DATASET_PATH = "data/messages.csv";
-export const MODEL_PATH = "models/phishing_model.pkl";
+export const MODEL_PATH = "models/phishing_model.json";
 export const DATABASE_PATH = "database/sentinel.db";
 
 export const APP_NAME = "SENTINEL AI";

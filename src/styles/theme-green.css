@@ -1,0 +1,112 @@
+/*
+ * SENTINEL AI — Shared Green Glassmorphism Theme Tokens (Task 25 & Task 26)
+ * CSS variable-based palette: primary green, darker & lighter shades, accent,
+ * and WCAG AA neutral surfaces for both Dark and Light modes.
+ */
+
+:root,
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Core Green Palette */
+  --green-primary: #22c55e;
+  --green-dark: #15803d;
+  --green-light: #4ade80;
+  --accent: #facc15;
+  --accent-hover: #fde047;
+  --accent-subtle: rgba(250, 204, 21, 0.14);
+
+  /* Neutral & Glass Surfaces (Dark Mode) */
+  --bg-page: #06130d;
+  --bg-sidebar: rgba(7, 21, 15, 0.78);
+  --bg-header: rgba(7, 21, 15, 0.76);
+  --bg-surface: rgba(13, 34, 24, 0.60);
+  --bg-surface-strong: rgba(17, 44, 31, 0.88);
+  --bg-raised: rgba(22, 56, 40, 0.68);
+  --bg-glass-recessed: rgba(6, 18, 12, 0.58);
+  --bg-backdrop-glow:
+    radial-gradient(ellipse 68% 52% at 14% 8%, rgba(21, 128, 61, 0.28) 0%, transparent 62%),
+    radial-gradient(ellipse 52% 48% at 86% 14%, rgba(250, 204, 21, 0.10) 0%, transparent 58%),
+    radial-gradient(ellipse 60% 55% at 72% 88%, rgba(16, 185, 129, 0.18) 0%, transparent 64%),
+    linear-gradient(160deg, #05110b 0%, #091d14 52%, #05120c 100%);
+
+  /* Borders & Specular Depth */
+  --border-hairline: rgba(134, 239, 172, 0.18);
+  --border-strong: rgba(134, 239, 172, 0.30);
+  --glass-specular: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 12px 32px rgba(2, 10, 6, 0.42);
+  --header-shadow: 0 8px 24px rgba(2, 10, 6, 0.48);
+  --glass-blur: blur(16px) saturate(140%);
+
+  /* Typography & WCAG AA Text Contrast */
+  --text-primary: #f2fbf6;
+  --text-secondary: #c9e4d5;
+  --text-muted: #93bfa8;
+
+  /* Controls & Semantic States */
+  --btn-primary-bg: linear-gradient(180deg, #4ade80 0%, #22c55e 100%);
+  --btn-primary-hover: linear-gradient(180deg, #86efac 0%, #4ade80 100%);
+  --btn-primary-text: #04170c;
+  --btn-secondary-bg: linear-gradient(155deg, rgba(22, 56, 40, 0.66) 0%, rgba(12, 34, 24, 0.54) 100%);
+  --btn-secondary-hover: linear-gradient(155deg, rgba(28, 72, 51, 0.78) 0%, rgba(16, 44, 31, 0.66) 100%);
+  --semantic-positive: #4ade80;
+  --semantic-amber: #facc15;
+  --semantic-negative: #fca5a5;
+  --alert-error-bg: rgba(127, 29, 29, 0.34);
+  --alert-error-border: rgba(248, 113, 113, 0.48);
+  --chart-grid: rgba(134, 239, 172, 0.16);
+  --chart-axis: #93bfa8;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+
+  /* Core Green Palette (WCAG AA tuned for light surfaces) */
+  --green-primary: #15803d;
+  --green-dark: #14532d;
+  --green-light: #16a34a;
+  --accent: #b45309;
+  --accent-hover: #92400e;
+  --accent-subtle: rgba(180, 83, 9, 0.12);
+
+  /* Neutral & Glass Surfaces (Light Mode) */
+  --bg-page: #f2f7f4;
+  --bg-sidebar: rgba(239, 247, 242, 0.84);
+  --bg-header: rgba(244, 249, 246, 0.86);
+  --bg-surface: rgba(255, 255, 255, 0.78);
+  --bg-surface-strong: rgba(255, 255, 255, 0.96);
+  --bg-raised: rgba(226, 240, 231, 0.82);
+  --bg-glass-recessed: rgba(232, 242, 236, 0.80);
+  --bg-backdrop-glow:
+    radial-gradient(ellipse 68% 52% at 14% 8%, rgba(34, 197, 94, 0.16) 0%, transparent 62%),
+    radial-gradient(ellipse 52% 48% at 86% 14%, rgba(234, 179, 8, 0.12) 0%, transparent 58%),
+    radial-gradient(ellipse 60% 55% at 72% 88%, rgba(21, 128, 61, 0.12) 0%, transparent 64%),
+    linear-gradient(160deg, #eff6f1 0%, #f6faf7 52%, #eaf3ed 100%);
+
+  /* Borders & Specular Depth */
+  --border-hairline: rgba(20, 83, 45, 0.14);
+  --border-strong: rgba(20, 83, 45, 0.26);
+  --glass-specular: rgba(255, 255, 255, 0.75);
+  --glass-shadow: 0 10px 28px rgba(15, 48, 28, 0.08);
+  --header-shadow: 0 6px 20px rgba(15, 48, 28, 0.10);
+  --glass-blur: blur(16px) saturate(135%);
+
+  /* Typography & WCAG AA Text Contrast */
+  --text-primary: #0b1f15;
+  --text-secondary: #1e3d2d;
+  --text-muted: #416351;
+
+  /* Controls & Semantic States */
+  --btn-primary-bg: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+  --btn-primary-hover: linear-gradient(180deg, #15803d 0%, #14532d 100%);
+  --btn-primary-text: #ffffff;
+  --btn-secondary-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.86) 0%, rgba(232, 242, 236, 0.78) 100%);
+  --btn-secondary-hover: linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(220, 236, 226, 0.9) 100%);
+  --semantic-positive: #15803d;
+  --semantic-amber: #b45309;
+  --semantic-negative: #b91c1c;
+  --alert-error-bg: rgba(254, 226, 226, 0.88);
+  --alert-error-border: rgba(185, 28, 28, 0.35);
+  --chart-grid: rgba(20, 83, 45, 0.14);
+  --chart-axis: #416351;
+}

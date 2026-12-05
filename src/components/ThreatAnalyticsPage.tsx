@@ -11,6 +11,7 @@ export function ThreatAnalyticsPage({
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const fetchAnalytics = useCallback(async () => {
     setLoading(true);
@@ -21,7 +22,7 @@ export function ThreatAnalyticsPage({
       const json: AnalyticsSummary = await res.json();
       setData(json);
     } catch {
-      setErrorText("Could not load analytics from the local scan store.");
+      setErrorText("Could not load analytics from the local SQLite scan store.");
     } finally {
       setLoading(false);
     }
@@ -40,7 +41,7 @@ export function ThreatAnalyticsPage({
       const json: AnalyticsSummary = await res.json();
       setData(json);
     } catch {
-      setErrorText("Could not load sample evaluations into the local scan store.");
+      setErrorText("Could not load sample evaluations into the SQLite scan store.");
     } finally {
       setSeeding(false);
     }
@@ -57,13 +58,22 @@ export function ThreatAnalyticsPage({
     1,
     ...(data?.indicator_frequency.map((i) => i.count) ?? [1]),
   );
+  const maxCategoryCount = Math.max(
+    1,
+    ...(data?.category_counts.map((c) => c.count) ?? [1]),
+  );
+
+  const hoveredItem =
+    hoveredIdx !== null && data?.timeline[hoveredIdx]
+      ? data.timeline[hoveredIdx]
+      : null;
 
   return (
     <div className="sentinel-main-view">
       <PageHeader
         page="Threat Analytics"
         title="Threat Analytics"
-        subtitle="Aggregated indicator frequency and score band distributions across recorded evaluations"
+        subtitle="Real SQLite-backed indicator frequency, classification distribution, and separate URL vs. ML evaluation trends"
         actions={
           <button
             type="button"
@@ -71,6 +81,7 @@ export function ThreatAnalyticsPage({
             onClick={() => void fetchAnalytics()}
             disabled={loading}
           >
+            {loading && <span className="sentinel-spinner" aria-hidden="true" />}
             {loading ? "Refreshing..." : "Refresh"}
           </button>
         }
@@ -84,26 +95,30 @@ export function ThreatAnalyticsPage({
       )}
 
       {loading && !data ? (
-        <section className="sentinel-panel">
-          <p className="sentinel-lesson-body">Loading analytics from scan ledger...</p>
+        <section className="sentinel-panel" aria-busy="true" aria-label="Loading threat analytics">
+          <div className="sentinel-skeleton-group">
+            <div className="sentinel-skeleton-line" />
+            <div className="sentinel-skeleton-line sentinel-skeleton-line--med" />
+            <div className="sentinel-skeleton-line sentinel-skeleton-line--short" />
+          </div>
         </section>
       ) : total === 0 ? (
         <section className="sentinel-panel">
           <div className="sentinel-panel-header">
             <h2 className="sentinel-panel-title">No evaluations recorded yet</h2>
-            <span className="sentinel-panel-meta">0 logged scans</span>
+            <span className="sentinel-panel-meta">0 SQLite rows</span>
           </div>
           <p className="sentinel-lesson-body">
-            Run a static URL scan or message classification to populate live score distributions and
-            indicator rankings, or load 6 sample evaluations to inspect the readouts immediately.
+            Run a static URL scan or message classification to populate live SQLite distributions and
+            indicator rankings, or load 6 sample evaluations to inspect the visualizations.
           </p>
           <div className="sentinel-btn-row">
             <button
               type="button"
               className="sentinel-btn sentinel-btn--primary"
-              onClick={() => onNavigate("URL Scanner")}
+              onClick={() => onNavigate("URL Threat Analyzer")}
             >
-              Go to URL Scanner
+              Go to URL Threat Analyzer
             </button>
             <button
               type="button"
@@ -118,6 +133,7 @@ export function ThreatAnalyticsPage({
               onClick={() => void handleSeedSamples()}
               disabled={seeding}
             >
+              {seeding && <span className="sentinel-spinner" aria-hidden="true" />}
               {seeding ? "Loading samples..." : "Load 6 Sample Scans"}
             </button>
           </div>
@@ -128,7 +144,7 @@ export function ThreatAnalyticsPage({
             <div className="sentinel-stat-card">
               <div className="sentinel-stat-label">Total evaluations</div>
               <div className="sentinel-stat-value">{total}</div>
-              <div className="sentinel-stat-source">Privacy-hashed entries</div>
+              <div className="sentinel-stat-source">SQLite privacy-hashed rows</div>
             </div>
             <div className="sentinel-stat-card">
               <div className="sentinel-stat-label">URL / Message split</div>
@@ -138,20 +154,22 @@ export function ThreatAnalyticsPage({
               <div className="sentinel-stat-source">Static URL vs. TF-IDF text</div>
             </div>
             <div className="sentinel-stat-card">
-              <div className="sentinel-stat-label">Mean risk score</div>
-              <div className="sentinel-stat-value">{data?.average_score ?? 0}</div>
-              <div className="sentinel-stat-source">0–100 heuristic scale</div>
+              <div className="sentinel-stat-label">Potential phishing flags</div>
+              <div className="sentinel-stat-value">{data?.potential_phishing_count ?? 0}</div>
+              <div className="sentinel-stat-source">High-band URLs + Class 1 text</div>
             </div>
             <div className="sentinel-stat-card">
-              <div className="sentinel-stat-label">High-band evaluations</div>
-              <div className="sentinel-stat-value">{highCount}</div>
-              <div className="sentinel-stat-source">{highPct}% of total scans</div>
+              <div className="sentinel-stat-label">Mean URL / ML readout</div>
+              <div className="sentinel-stat-value">
+                {data?.url_average_score ?? 0} / {data?.message_average_confidence ?? 0}%
+              </div>
+              <div className="sentinel-stat-source">Kept separate (PRD FR-05)</div>
             </div>
           </section>
 
           <section className="sentinel-panel">
             <div className="sentinel-panel-header">
-              <h2 className="sentinel-panel-title">Score band distribution</h2>
+              <h2 className="sentinel-panel-title">Score &amp; confidence band distribution</h2>
               <span className="sentinel-panel-meta">{total} evaluations</span>
             </div>
             <div className="sentinel-band-bar" aria-label="Score band distribution bar">
@@ -180,7 +198,7 @@ export function ThreatAnalyticsPage({
             <div className="sentinel-band-grid">
               <div className="sentinel-band-item">
                 <div className="sentinel-band-head">
-                  <span className="sentinel-state sentinel-state--positive">Low (0–24)</span>
+                  <span className="sentinel-state sentinel-state--positive">Low Band</span>
                   <span className="sentinel-band-range">
                     {lowCount} ({lowPct}%)
                   </span>
@@ -189,21 +207,21 @@ export function ThreatAnalyticsPage({
               </div>
               <div className="sentinel-band-item">
                 <div className="sentinel-band-head">
-                  <span className="sentinel-state sentinel-state--amber">Medium (25–59)</span>
+                  <span className="sentinel-state sentinel-state--amber">Medium Band</span>
                   <span className="sentinel-band-range">
                     {medCount} ({medPct}%)
                   </span>
                 </div>
-                <p className="sentinel-band-desc">Cautionary traits requiring domain verification</p>
+                <p className="sentinel-band-desc">Cautionary traits requiring independent verification</p>
               </div>
               <div className="sentinel-band-item">
                 <div className="sentinel-band-head">
-                  <span className="sentinel-state sentinel-state--negative">High (60–100)</span>
+                  <span className="sentinel-state sentinel-state--negative">High Band</span>
                   <span className="sentinel-band-range">
                     {highCount} ({highPct}%)
                   </span>
                 </div>
-                <p className="sentinel-band-desc">Strong structural or phishing indicators</p>
+                <p className="sentinel-band-desc">Strong structural or phishing-like indicators</p>
               </div>
             </div>
           </section>
@@ -211,9 +229,11 @@ export function ThreatAnalyticsPage({
           <section className="sentinel-split-2-1">
             <div className="sentinel-panel">
               <div className="sentinel-panel-header">
-                <h2 className="sentinel-panel-title">Recent evaluation score timeline</h2>
+                <h2 className="sentinel-panel-title">Recent evaluation trend</h2>
                 <span className="sentinel-panel-meta">
-                  Last {data?.timeline.length ?? 0} scans
+                  {hoveredItem
+                    ? `${hoveredItem.scan_type.toUpperCase()} · Ref ${hoveredItem.reference} · ${hoveredItem.score}/100 (${hoveredItem.risk_band})`
+                    : `Hover any bar · Last ${data?.timeline.length ?? 0} scans`}
                 </span>
               </div>
               <div className="sentinel-chart-frame">
@@ -222,17 +242,18 @@ export function ThreatAnalyticsPage({
                   viewBox="0 0 640 180"
                   role="img"
                   aria-label="Bar chart of recent evaluation scores"
+                  onMouseLeave={() => setHoveredIdx(null)}
                 >
-                  <line x1="0" y1="30" x2="640" y2="30" stroke="rgba(148,187,255,0.14)" />
-                  <line x1="0" y1="90" x2="640" y2="90" stroke="rgba(148,187,255,0.14)" />
-                  <line x1="0" y1="150" x2="640" y2="150" stroke="rgba(148,187,255,0.24)" />
-                  <text x="4" y="25" fill="#8aa3cf" fontSize="10" fontFamily="IBM Plex Mono, monospace">
+                  <line x1="0" y1="30" x2="640" y2="30" stroke="var(--chart-grid)" />
+                  <line x1="0" y1="90" x2="640" y2="90" stroke="var(--chart-grid)" />
+                  <line x1="0" y1="150" x2="640" y2="150" stroke="var(--border-strong)" />
+                  <text x="4" y="25" fill="var(--chart-axis)" fontSize="10" fontFamily="IBM Plex Mono, monospace">
                     100
                   </text>
-                  <text x="4" y="85" fill="#8aa3cf" fontSize="10" fontFamily="IBM Plex Mono, monospace">
+                  <text x="4" y="85" fill="var(--chart-axis)" fontSize="10" fontFamily="IBM Plex Mono, monospace">
                     50
                   </text>
-                  <text x="4" y="145" fill="#8aa3cf" fontSize="10" fontFamily="IBM Plex Mono, monospace">
+                  <text x="4" y="145" fill="var(--chart-axis)" fontSize="10" fontFamily="IBM Plex Mono, monospace">
                     0
                   </text>
                   {(data?.timeline ?? []).map((item, idx, arr) => {
@@ -244,12 +265,16 @@ export function ThreatAnalyticsPage({
                     const y = 150 - barHeight;
                     const fill =
                       item.risk_band === "High"
-                        ? "#f87171"
+                        ? "var(--semantic-negative)"
                         : item.risk_band === "Medium"
-                          ? "#facc15"
-                          : "#34d399";
+                          ? "var(--semantic-amber)"
+                          : "var(--semantic-positive)";
                     return (
-                      <g key={`${item.reference}-${idx}`}>
+                      <g
+                        key={`${item.reference}-${idx}`}
+                        onMouseEnter={() => setHoveredIdx(idx)}
+                        style={{ cursor: "pointer" }}
+                      >
                         <rect
                           x={x}
                           y={y}
@@ -257,6 +282,7 @@ export function ThreatAnalyticsPage({
                           height={barHeight}
                           rx={3}
                           fill={fill}
+                          opacity={hoveredIdx === null || hoveredIdx === idx ? 1 : 0.45}
                         >
                           <title>
                             {`${item.scan_type.toUpperCase()} · Ref ${item.reference} · ${item.score}/100 (${item.risk_band})`}
@@ -266,7 +292,7 @@ export function ThreatAnalyticsPage({
                           x={x + barWidth / 2}
                           y={168}
                           textAnchor="middle"
-                          fill="#8aa3cf"
+                          fill="var(--chart-axis)"
                           fontSize="9"
                           fontFamily="IBM Plex Mono, monospace"
                         >
@@ -309,6 +335,37 @@ export function ThreatAnalyticsPage({
                 </div>
               )}
             </div>
+          </section>
+
+          <section className="sentinel-panel">
+            <div className="sentinel-panel-header">
+              <h2 className="sentinel-panel-title">Classification distribution</h2>
+              <span className="sentinel-panel-meta">
+                {data?.category_counts.length ?? 0} categories
+              </span>
+            </div>
+            {!data || data.category_counts.length === 0 ? (
+              <p className="sentinel-lesson-body">No classification categories recorded yet.</p>
+            ) : (
+              <div className="sentinel-freq-list">
+                {data.category_counts.map((cat) => (
+                  <div className="sentinel-freq-row" key={cat.category}>
+                    <div className="sentinel-freq-head">
+                      <span className="sentinel-freq-name">{cat.category}</span>
+                      <span className="sentinel-mono-inline">
+                        {cat.count} ({Math.round((cat.count / total) * 100)}%)
+                      </span>
+                    </div>
+                    <div className="sentinel-freq-track" aria-hidden="true">
+                      <div
+                        className="sentinel-freq-fill"
+                        style={{ width: `${(cat.count / maxCategoryCount) * 100}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         </>
       )}

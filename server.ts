@@ -1,4 +1,5 @@
 import express from "express";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -30,6 +31,7 @@ import {
   analyzeMessage,
   getMessageModelMetadata,
   getModelEvaluationReport,
+  retrainAndSaveModel,
 } from "./src/server/messageDetector.ts";
 import { scanStore } from "./src/server/store.ts";
 import { analyzeUrl } from "./src/server/urlAnalyzer.ts";
@@ -49,6 +51,19 @@ function normalizeRiskBand(band: string): RiskBand {
 
 async function startServer() {
   const app = express();
+  app.disable("x-powered-by");
+  app.set("trust proxy", 1);
+
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader(
+      "Permissions-Policy",
+      "camera=(), microphone=(), geolocation=()",
+    );
+    next();
+  });
+
   app.use(express.json({ limit: "64kb" }));
 
   app.get("/api/health", (_req, res) => {
@@ -57,6 +72,7 @@ async function startServer() {
       app: APP_NAME,
       version: APP_VERSION,
       model_version: MODEL_VERSION,
+      database: scanStore.getDatabaseStatus(),
     });
   });
 
@@ -81,6 +97,30 @@ async function startServer() {
     });
   });
 
+  app.get("/api/settings", (_req, res) => {
+    res.json({
+      settings: scanStore.getSettings(),
+      database: scanStore.getDatabaseStatus(),
+      model_evaluation: getModelEvaluationReport(),
+    });
+  });
+
+  app.put("/api/settings", (req, res) => {
+    const updated = scanStore.updateSettings(req.body ?? {});
+    res.json({
+      settings: updated,
+      database: scanStore.getDatabaseStatus(),
+    });
+  });
+
+  app.post("/api/settings/reset", (_req, res) => {
+    const reset = scanStore.resetSettings();
+    res.json({
+      settings: reset,
+      database: scanStore.getDatabaseStatus(),
+    });
+  });
+
   app.get("/api/overview", (_req, res) => {
     const analytics = scanStore.getAnalytics();
     res.json({
@@ -90,9 +130,11 @@ async function startServer() {
       total_scans: analytics.total_scans,
       url_scans: analytics.url_scans,
       message_scans: analytics.message_scans,
+      potential_phishing_count: analytics.potential_phishing_count,
       url_band_distribution: analytics.url_band_distribution,
       category_counts: analytics.category_counts,
       model_meta: getMessageModelMetadata(),
+      database: scanStore.getDatabaseStatus(),
     });
   });
 
@@ -100,9 +142,18 @@ async function startServer() {
     res.json(getModelEvaluationReport());
   });
 
+  app.post("/api/model/retrain", (_req, res) => {
+    const report = retrainAndSaveModel();
+    res.json(report);
+  });
+
   app.post("/api/analyze-url", (req, res) => {
     const rawUrl = req.body?.url;
-    const result = analyzeUrl(rawUrl);
+    const settings = scanStore.getSettings();
+    const result = analyzeUrl(rawUrl, {
+      medium_min: settings.url_medium_threshold,
+      high_min: settings.url_high_threshold,
+    });
     if (result.is_valid && result.features) {
       const sha256 = hashInputSha256(result.features.normalized_url);
       const reference = shortHashReference(result.features.normalized_url);
@@ -133,25 +184,37 @@ async function startServer() {
 
   app.post("/api/analyze-message", (req, res) => {
     const rawMessage = req.body?.message;
-    const result = analyzeMessage(rawMessage);
+    const settings = scanStore.getSettings();
+    const result = analyzeMessage(rawMessage, {
+      mlThresholds: {
+        medium_min: settings.ml_medium_threshold,
+        high_min: settings.ml_high_threshold,
+      },
+      urlThresholds: {
+        medium_min: settings.url_medium_threshold,
+        high_min: settings.url_high_threshold,
+      },
+    });
     if (result.is_valid) {
       const text = String(rawMessage).trim();
       const sha256 = hashInputSha256(text);
       const reference = shortHashReference(text);
       const timestamp = utcTimestampIso();
 
-      scanStore.recordScan({
-        sha256,
-        reference,
-        scan_type: "message",
-        risk_band: normalizeRiskBand(result.risk_band),
-        score: result.risk_score,
-        model_version: result.model_meta.model_version,
-        indicator_ids: result.linguistic_cues.map((c) => c.id),
-        input_length: result.character_count,
-        classification_label: result.classification_label,
-        timestamp,
-      });
+      if (!result.model_unavailable) {
+        scanStore.recordScan({
+          sha256,
+          reference,
+          scan_type: "message",
+          risk_band: normalizeRiskBand(result.risk_band),
+          score: result.risk_score,
+          model_version: result.model_meta.model_version,
+          indicator_ids: result.linguistic_cues.map((c) => c.id),
+          input_length: result.character_count,
+          classification_label: result.classification_label,
+          timestamp,
+        });
+      }
 
       res.json({
         ...result,
@@ -188,6 +251,7 @@ async function startServer() {
     res.json({
       entries,
       total: scanStore.listEntries().length,
+      database: scanStore.getDatabaseStatus(),
     });
   });
 
@@ -223,6 +287,7 @@ async function startServer() {
   });
 
   app.post("/api/seed-samples", (_req, res) => {
+    const settings = scanStore.getSettings();
     const sampleUrls = [
       "https://www.python.org/downloads/",
       "http://192.168.1.50/login?verify=1",
@@ -235,7 +300,10 @@ async function startServer() {
     ];
 
     for (const url of sampleUrls) {
-      const r = analyzeUrl(url);
+      const r = analyzeUrl(url, {
+        medium_min: settings.url_medium_threshold,
+        high_min: settings.url_high_threshold,
+      });
       if (r.is_valid && r.features) {
         scanStore.recordScan({
           sha256: hashInputSha256(r.features.normalized_url),
@@ -253,8 +321,17 @@ async function startServer() {
     }
 
     for (const msg of sampleMessages) {
-      const r = analyzeMessage(msg);
-      if (r.is_valid) {
+      const r = analyzeMessage(msg, {
+        mlThresholds: {
+          medium_min: settings.ml_medium_threshold,
+          high_min: settings.ml_high_threshold,
+        },
+        urlThresholds: {
+          medium_min: settings.url_medium_threshold,
+          high_min: settings.url_high_threshold,
+        },
+      });
+      if (r.is_valid && !r.model_unavailable) {
         scanStore.recordScan({
           sha256: hashInputSha256(msg),
           reference: shortHashReference(msg),
@@ -273,11 +350,52 @@ async function startServer() {
     res.json(scanStore.getAnalytics());
   });
 
-  if (process.env.NODE_ENV === "production") {
-    const distDir = path.join(__dirname, "dist");
-    app.use(express.static(distDir));
-    app.get("/{*splat}", (_req, res) => {
-      res.sendFile(path.join(distDir, "index.html"));
+  app.all("/api/{*splat}", (_req, res) => {
+    res.status(404).json({ error: "API endpoint not found." });
+  });
+
+  const VALID_SPA_PATHS = new Set([
+    "/",
+    "/url-analyzer",
+    "/message-detector",
+    "/explainable-ai",
+    "/analytics",
+    "/history",
+    "/academy",
+    "/about",
+    "/settings",
+    "/privacy-policy",
+  ]);
+
+  const distDir = path.join(__dirname, "dist");
+  const isProduction =
+    process.env.NODE_ENV === "production" ||
+    (process.env.NODE_ENV !== "development" &&
+      fs.existsSync(path.join(distDir, "index.html")));
+
+  if (isProduction) {
+    app.use(
+      express.static(distDir, {
+        index: false,
+        maxAge: "1y",
+        immutable: true,
+        setHeaders: (res, filePath) => {
+          if (
+            filePath.endsWith(".html") ||
+            filePath.endsWith("favicon.ico") ||
+            filePath.endsWith("favicon.svg")
+          ) {
+            res.setHeader("Cache-Control", "no-cache");
+          }
+        },
+      }),
+    );
+    app.get("/{*splat}", (req, res) => {
+      const normalized =
+        req.path.length > 1 ? req.path.replace(/\/+$/, "").toLowerCase() : "/";
+      const status = VALID_SPA_PATHS.has(normalized) ? 200 : 404;
+      res.setHeader("Cache-Control", "no-cache");
+      res.status(status).sendFile(path.join(distDir, "index.html"));
     });
   } else {
     const { createServer: createViteServer } = await import("vite");
@@ -288,9 +406,22 @@ async function startServer() {
     app.use(vite.middlewares);
   }
 
-  app.listen(PORT, HOST, () => {
-    console.log(`SENTINEL AI workbench listening on http://${HOST}:${PORT}`);
+  const server = app.listen(PORT, HOST, () => {
+    console.log(
+      `SENTINEL AI workbench (${isProduction ? "production" : "development"}) listening on http://${HOST}:${PORT}`,
+    );
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}; shutting down SENTINEL AI server...`);
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
 }
 
 startServer().catch((err) => {

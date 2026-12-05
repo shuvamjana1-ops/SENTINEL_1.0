@@ -534,13 +534,15 @@ function evaluateIndicators(features: UrlFeatures): UrlIndicator[] {
   return indicators;
 }
 
-function determineRiskBand(score: number): string {
-  for (const [bandName, [low, high]] of Object.entries(URL_RISK_BANDS)) {
-    if (score >= low && score <= high) {
-      return bandName;
-    }
-  }
-  return score > 100 ? "High" : "Low";
+function determineRiskBand(
+  score: number,
+  thresholds?: { medium_min?: number; high_min?: number },
+): string {
+  const medMin = thresholds?.medium_min ?? URL_RISK_BANDS.Medium[0];
+  const highMin = thresholds?.high_min ?? URL_RISK_BANDS.High[0];
+  if (score >= highMin) return "High";
+  if (score >= medMin) return "Medium";
+  return "Low";
 }
 
 function buildRecommendations(
@@ -572,7 +574,10 @@ function buildRecommendations(
   return recommendations;
 }
 
-export function analyzeUrl(rawUrl: unknown): UrlAnalysisResult {
+export function analyzeUrl(
+  rawUrl: unknown,
+  thresholds?: { medium_min?: number; high_min?: number },
+): UrlAnalysisResult {
   const validation = validateAndNormalizeUrl(rawUrl);
   if (!validation.isValid) {
     return invalidResult(validation.errorMessage);
@@ -587,7 +592,7 @@ export function analyzeUrl(rawUrl: unknown): UrlAnalysisResult {
 
   const rawScore = indicators.reduce((sum, ind) => sum + ind.weight, 0);
   const heuristicScore = Math.min(100, rawScore);
-  const riskBand = determineRiskBand(heuristicScore);
+  const riskBand = determineRiskBand(heuristicScore, thresholds);
 
   let classificationLabel: string;
   let summary: string;

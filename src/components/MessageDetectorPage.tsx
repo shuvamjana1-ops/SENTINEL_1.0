@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { MAX_MESSAGE_LENGTH } from "../shared/config.ts";
 import type { MessageAnalysisResult, ModelEvaluationReport } from "../shared/types.ts";
-import { PageHeader } from "./PageHeader.tsx";
+import { PageHeader, type PageName } from "./PageHeader.tsx";
 
 const SAMPLE_MESSAGES: Array<{ label: string; text: string }> = [
   {
@@ -33,7 +33,13 @@ function bandStateClass(band: string): string {
   return "sentinel-state";
 }
 
-export function MessageDetectorPage() {
+export function MessageDetectorPage({
+  onResult,
+  onNavigate,
+}: {
+  onResult?: (result: MessageAnalysisResult) => void;
+  onNavigate?: (page: PageName) => void;
+} = {}) {
   const [messageText, setMessageText] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<MessageAnalysisResult | null>(null);
@@ -68,6 +74,7 @@ export function MessageDetectorPage() {
         setErrorText(data.error_message ?? "Unable to classify message.");
       } else {
         setResult(data);
+        onResult?.(data);
       }
     } catch {
       setErrorText("Network error while contacting the local classification server.");
@@ -108,6 +115,8 @@ export function MessageDetectorPage() {
             placeholder="Paste an email, SMS, or chat message to evaluate linguistic phishing signals..."
             value={messageText}
             maxLength={MAX_MESSAGE_LENGTH + 100}
+            aria-invalid={Boolean(errorText)}
+            aria-describedby={errorText ? "sentinel-message-error" : undefined}
             onChange={(e) => setMessageText(e.target.value)}
           />
           <div className="sentinel-btn-row">
@@ -116,6 +125,7 @@ export function MessageDetectorPage() {
               className="sentinel-btn sentinel-btn--primary"
               disabled={loading}
             >
+              {loading && <span className="sentinel-spinner" aria-hidden="true" />}
               {loading ? "Classifying..." : "Classify Message"}
             </button>
             {(messageText || result || errorText) && (
@@ -152,7 +162,7 @@ export function MessageDetectorPage() {
         </div>
 
         {errorText && (
-          <div className="sentinel-alert sentinel-alert--error" role="alert">
+          <div id="sentinel-message-error" className="sentinel-alert sentinel-alert--error" role="alert">
             <span className="sentinel-state sentinel-state--negative">Invalid input</span>
             <p className="sentinel-alert-body">{errorText}</p>
           </div>
@@ -162,36 +172,67 @@ export function MessageDetectorPage() {
       {result && (
         <>
           <section className="sentinel-panel" aria-live="polite">
-            <div className="sentinel-result-header">
-              <div>
-                <div className="sentinel-result-meta">
-                  <span className={bandStateClass(result.risk_band)}>
-                    Class {result.predicted_class} ({result.predicted_class_name})
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="sentinel-mono-inline">{result.method_used}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="sentinel-mono-inline">{result.model_meta.model_version}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="sentinel-mono-inline">Ref {result.reference}</span>
+            {result.model_unavailable ? (
+              <div className="sentinel-alert sentinel-alert--error">
+                <span className="sentinel-state sentinel-state--negative">Model artifact missing or unavailable</span>
+                <p className="sentinel-alert-body">{result.summary}</p>
+                {onNavigate && (
+                  <div className="sentinel-btn-row">
+                    <button
+                      type="button"
+                      className="sentinel-btn sentinel-btn--secondary"
+                      onClick={() => onNavigate("Settings")}
+                    >
+                      Open Settings to Retrain Model
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="sentinel-result-header">
+                  <div>
+                    <div className="sentinel-result-meta">
+                      <span className={bandStateClass(result.risk_band)}>
+                        Class {result.predicted_class} ({result.predicted_class_name})
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="sentinel-mono-inline">{result.method_used}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="sentinel-mono-inline">{result.model_meta.model_version}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="sentinel-mono-inline">Ref {result.reference}</span>
+                    </div>
+                    <h2 className="sentinel-result-title">{result.classification_label}</h2>
+                  </div>
+                  <div className="sentinel-score-readout">
+                    <div className="sentinel-score-value">{result.phishing_probability}%</div>
+                    <div className="sentinel-score-unit">model confidence</div>
+                  </div>
                 </div>
-                <h2 className="sentinel-result-title">{result.classification_label}</h2>
-              </div>
-              <div className="sentinel-score-readout">
-                <div className="sentinel-score-value">{result.phishing_probability}%</div>
-                <div className="sentinel-score-unit">model confidence</div>
-              </div>
-            </div>
 
-            <div className="sentinel-score-meter" aria-hidden="true">
-              <div
-                className={`sentinel-score-fill sentinel-score-fill--${result.risk_band.toLowerCase()}`}
-                style={{ width: `${Math.max(4, result.phishing_probability)}%` }}
-              />
-            </div>
+                <div className="sentinel-score-meter" aria-hidden="true">
+                  <div
+                    className={`sentinel-score-fill sentinel-score-fill--${result.risk_band.toLowerCase()}`}
+                    style={{ width: `${Math.max(4, result.phishing_probability)}%` }}
+                  />
+                </div>
 
-            <p className="sentinel-lesson-body">{result.summary}</p>
-            <p className="sentinel-muted-note">{result.limitations_note}</p>
+                <p className="sentinel-lesson-body">{result.summary}</p>
+                <p className="sentinel-muted-note">{result.limitations_note}</p>
+                {onNavigate && (
+                  <div className="sentinel-btn-row">
+                    <button
+                      type="button"
+                      className="sentinel-btn sentinel-btn--secondary"
+                      onClick={() => onNavigate("Explainable AI")}
+                    >
+                      Inspect Token Math in Explainable AI
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
           </section>
 
           <section className="sentinel-split-2-1">
@@ -209,38 +250,40 @@ export function MessageDetectorPage() {
                   coercion) were matched in this text.
                 </p>
               ) : (
-                <table className="sentinel-ledger">
-                  <thead>
-                    <tr>
-                      <th>Cue &amp; matched evidence</th>
-                      <th className="num">Severity</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {result.linguistic_cues.map((cue) => (
-                      <tr key={cue.id}>
-                        <td>
-                          <strong>{cue.name}</strong>
-                          <span className="sentinel-ledger-sub">{cue.evidence}</span>
-                          <span className="sentinel-indicator-explain">{cue.explanation}</span>
-                        </td>
-                        <td className="num">
-                          <span
-                            className={`sentinel-state ${
-                              cue.severity === "high"
-                                ? "sentinel-state--negative"
-                                : cue.severity === "medium"
-                                  ? "sentinel-state--amber"
-                                  : ""
-                            }`}
-                          >
-                            {cue.severity}
-                          </span>
-                        </td>
+                <div className="sentinel-table-scroll">
+                  <table className="sentinel-ledger">
+                    <thead>
+                      <tr>
+                        <th>Cue &amp; matched evidence</th>
+                        <th className="num">Severity</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {result.linguistic_cues.map((cue) => (
+                        <tr key={cue.id}>
+                          <td>
+                            <strong>{cue.name}</strong>
+                            <span className="sentinel-ledger-sub">{cue.evidence}</span>
+                            <span className="sentinel-indicator-explain">{cue.explanation}</span>
+                          </td>
+                          <td className="num">
+                            <span
+                              className={`sentinel-state ${
+                                cue.severity === "high"
+                                  ? "sentinel-state--negative"
+                                  : cue.severity === "medium"
+                                    ? "sentinel-state--amber"
+                                    : ""
+                              }`}
+                            >
+                              {cue.severity}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
 
               {result.embedded_urls.length > 0 && (
@@ -249,31 +292,33 @@ export function MessageDetectorPage() {
                   <h3 className="sentinel-subpanel-title">
                     Embedded URLs (separate static heuristic — not blended into ML score)
                   </h3>
-                  <table className="sentinel-ledger">
-                    <thead>
-                      <tr>
-                        <th>Extracted URL</th>
-                        <th>Heuristic Band</th>
-                        <th className="num">URL Score</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {result.embedded_urls.map((item) => (
-                        <tr key={item.url}>
-                          <td>
-                            <span className="sentinel-mono-inline sentinel-break-all">{item.url}</span>
-                            <span className="sentinel-ledger-sub">
-                              Host: {item.hostname ?? "Unknown"} · {item.indicator_count} indicators
-                            </span>
-                          </td>
-                          <td>
-                            <span className={bandStateClass(item.risk_band)}>{item.risk_band}</span>
-                          </td>
-                          <td className="num">{item.heuristic_score}/100</td>
+                  <div className="sentinel-table-scroll">
+                    <table className="sentinel-ledger">
+                      <thead>
+                        <tr>
+                          <th>Extracted URL</th>
+                          <th>Heuristic Band</th>
+                          <th className="num">URL Score</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {result.embedded_urls.map((item) => (
+                          <tr key={item.url}>
+                            <td>
+                              <span className="sentinel-mono-inline sentinel-break-all">{item.url}</span>
+                              <span className="sentinel-ledger-sub">
+                                Host: {item.hostname ?? "Unknown"} · {item.indicator_count} indicators
+                              </span>
+                            </td>
+                            <td>
+                              <span className={bandStateClass(item.risk_band)}>{item.risk_band}</span>
+                            </td>
+                            <td className="num">{item.heuristic_score}/100</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </>
               )}
             </div>
@@ -288,39 +333,41 @@ export function MessageDetectorPage() {
                   Submitted text shared few vocabulary n-grams with the training corpus.
                 </p>
               ) : (
-                <table className="sentinel-ledger">
-                  <thead>
-                    <tr>
-                      <th>Token / bigram</th>
-                      <th className="num">Weight delta</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {result.top_features.map((feat) => (
-                      <tr key={feat.token}>
-                        <td>
-                          <span className="sentinel-mono-inline">{feat.token}</span>
-                          <span className="sentinel-ledger-sub">
-                            {feat.direction === "phishing" ? "Phishing signal" : "Legitimate signal"}
-                          </span>
-                        </td>
-                        <td className="num">
-                          <span
-                            className={
-                              feat.direction === "phishing"
-                                ? "sentinel-state--negative"
-                                : "sentinel-state--positive"
-                            }
-                          >
-                            {feat.contribution > 0
-                              ? `+${feat.contribution.toFixed(3)}`
-                              : feat.contribution.toFixed(3)}
-                          </span>
-                        </td>
+                <div className="sentinel-table-scroll">
+                  <table className="sentinel-ledger">
+                    <thead>
+                      <tr>
+                        <th>Token / bigram</th>
+                        <th className="num">Weight delta</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {result.top_features.map((feat) => (
+                        <tr key={feat.token}>
+                          <td>
+                            <span className="sentinel-mono-inline">{feat.token}</span>
+                            <span className="sentinel-ledger-sub">
+                              {feat.direction === "phishing" ? "Phishing signal" : "Legitimate signal"}
+                            </span>
+                          </td>
+                          <td className="num">
+                            <span
+                              className={
+                                feat.direction === "phishing"
+                                  ? "sentinel-state--negative"
+                                  : "sentinel-state--positive"
+                              }
+                            >
+                              {feat.contribution > 0
+                                ? `+${feat.contribution.toFixed(3)}`
+                                : feat.contribution.toFixed(3)}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
 
               <div className="sentinel-divider" />
@@ -349,45 +396,51 @@ export function MessageDetectorPage() {
 
           {evaluation ? (
             <>
-              <table className="sentinel-ledger">
-                <thead>
-                  <tr>
-                    <th>Evaluation metric</th>
-                    <th className="num">Score / Count</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Precision (phishing-like = 1)</td>
-                    <td className="num">{evaluation.precision.toFixed(3)}</td>
-                  </tr>
-                  <tr>
-                    <td>Recall (phishing-like = 1)</td>
-                    <td className="num">{evaluation.recall.toFixed(3)}</td>
-                  </tr>
-                  <tr>
-                    <td>F1-score</td>
-                    <td className="num">{evaluation.f1_score.toFixed(3)}</td>
-                  </tr>
-                  <tr>
-                    <td>Confusion Matrix (TP / FP / TN / FN)</td>
-                    <td className="num">
-                      {evaluation.confusion_matrix.true_positive} /{" "}
-                      {evaluation.confusion_matrix.false_positive} /{" "}
-                      {evaluation.confusion_matrix.true_negative} /{" "}
-                      {evaluation.confusion_matrix.false_negative}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td>Label mapping</td>
-                    <td className="num">1 = phishing-like · 0 = legitimate-like</td>
-                  </tr>
-                </tbody>
-              </table>
+              <div className="sentinel-table-scroll">
+                <table className="sentinel-ledger">
+                  <thead>
+                    <tr>
+                      <th>Evaluation metric</th>
+                      <th className="num">Score / Count</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Precision (phishing-like = 1)</td>
+                      <td className="num">{evaluation.precision.toFixed(3)}</td>
+                    </tr>
+                    <tr>
+                      <td>Recall (phishing-like = 1)</td>
+                      <td className="num">{evaluation.recall.toFixed(3)}</td>
+                    </tr>
+                    <tr>
+                      <td>F1-score</td>
+                      <td className="num">{evaluation.f1_score.toFixed(3)}</td>
+                    </tr>
+                    <tr>
+                      <td>Confusion Matrix (TP / FP / TN / FN)</td>
+                      <td className="num">
+                        {evaluation.confusion_matrix.true_positive} /{" "}
+                        {evaluation.confusion_matrix.false_positive} /{" "}
+                        {evaluation.confusion_matrix.true_negative} /{" "}
+                        {evaluation.confusion_matrix.false_negative}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Label mapping</td>
+                      <td className="num">1 = phishing-like · 0 = legitimate-like</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
               <p className="sentinel-muted-note">{evaluation.dataset_notes}</p>
             </>
           ) : (
-            <p className="sentinel-lesson-body">Loading model evaluation metrics...</p>
+            <div className="sentinel-skeleton-group" aria-busy="true" aria-label="Loading model evaluation metrics">
+              <div className="sentinel-skeleton-line" />
+              <div className="sentinel-skeleton-line sentinel-skeleton-line--med" />
+              <div className="sentinel-skeleton-line sentinel-skeleton-line--short" />
+            </div>
           )}
         </div>
 

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { APP_FULL_TITLE, APP_MISSION, APP_VERSION, MODEL_VERSION } from "../shared/config.ts";
 import type { ModelEvaluationReport } from "../shared/types.ts";
+import { CopyButton } from "./CopyButton.tsx";
+import { FaqAccordion } from "./FaqAccordion.tsx";
 import { PageHeader } from "./PageHeader.tsx";
 
 function formatMissionSentence(rawMission: string): string {
@@ -33,22 +35,26 @@ export function AboutProjectPage() {
   const treeText = [
     "SENTINEL_1.0/",
     "├── server.ts                      Express server entry point (port 3000)",
-    "├── src/App.tsx                    Main React workbench shell",
-    "├── src/components/                Modular views for all 7 workbench sections",
+    "├── src/App.tsx                    Main React workbench shell + routing",
+    "├── src/components/                Modular views, FAQ accordion & accessible modal",
     "├── src/shared/config.ts           Centralized limits, bands, and heuristic weights",
+    "├── src/shared/siteConfig.ts       SEO metadata, FAQ data, and site search index",
     "├── src/server/urlAnalyzer.ts      Static URL parser & 13-rule heuristic scorer",
-    "├── src/server/messageDetector.ts  TF-IDF + Logistic Regression classifier",
+    "├── src/server/messageDetector.ts  TF-IDF + Logistic Regression pipeline",
     "├── src/server/helpers.ts          Validation, SHA-256 hashing, and UTC formatting",
-    "├── src/server/store.ts            Privacy-preserving scan ledger & CSV export",
+    "├── src/server/store.ts            SQLite persistence (parameterized SQL) & CSV export",
+    "├── data/messages.csv              Curated 100-sample balanced educational dataset",
+    "├── models/phishing_model.json     Serialized TF-IDF + Logistic Regression artifact",
+    "├── database/sentinel.db           Local SQLite metadata & settings database",
     "└── tests/sentinel.test.ts         Automated unit & acceptance test suite",
   ].join("\n");
 
   return (
     <div className="sentinel-main-view">
       <PageHeader
-        page="About Project"
-        title="About Project"
-        subtitle="Problem statement, architecture, technology stack, model limitations, and defensive scope for SENTINEL AI"
+        page="About SENTINEL AI"
+        title="About SENTINEL AI"
+        subtitle="Problem statement, architecture, technology stack, model limitations, and frequently asked questions"
       />
 
       <section className="sentinel-panel">
@@ -75,7 +81,11 @@ export function AboutProjectPage() {
         <div className="sentinel-panel">
           <div className="sentinel-panel-header">
             <h2 className="sentinel-panel-title">Workspace structure &amp; data flow</h2>
-            <span className="sentinel-panel-meta">Full-stack Node.js + React</span>
+            <CopyButton
+              text={treeText}
+              label="Copy Tree"
+              ariaLabel="Copy workspace directory structure"
+            />
           </div>
           <pre className="sentinel-mono-block">{treeText}</pre>
           <p className="sentinel-muted-note">
@@ -90,40 +100,42 @@ export function AboutProjectPage() {
           <div className="sentinel-panel-header">
             <h2 className="sentinel-panel-title">Technology stack</h2>
           </div>
-          <table className="sentinel-ledger">
-            <thead>
-              <tr>
-                <th>Layer</th>
-                <th className="num">Implementation</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>User interface</td>
-                <td className="num">React 19 + Vite</td>
-              </tr>
-              <tr>
-                <td>Backend API</td>
-                <td className="num">Express + TypeScript</td>
-              </tr>
-              <tr>
-                <td>URL parsing</td>
-                <td className="num">WHATWG URL + net.isIP</td>
-              </tr>
-              <tr>
-                <td>Text ML pipeline</td>
-                <td className="num">TF-IDF + Logistic Regression</td>
-              </tr>
-              <tr>
-                <td>Privacy &amp; persistence</td>
-                <td className="num">SHA-256 + Local JSON Ledger</td>
-              </tr>
-              <tr>
-                <td>Automated testing</td>
-                <td className="num">node --test runner</td>
-              </tr>
-            </tbody>
-          </table>
+          <div className="sentinel-table-scroll">
+            <table className="sentinel-ledger">
+              <thead>
+                <tr>
+                  <th>Layer</th>
+                  <th className="num">Implementation</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>User interface</td>
+                  <td className="num">React 19 + Vite</td>
+                </tr>
+                <tr>
+                  <td>Backend API</td>
+                  <td className="num">Express + TypeScript</td>
+                </tr>
+                <tr>
+                  <td>URL parsing</td>
+                  <td className="num">WHATWG URL + net.isIP</td>
+                </tr>
+                <tr>
+                  <td>Text ML pipeline</td>
+                  <td className="num">TF-IDF + Logistic Regression</td>
+                </tr>
+                <tr>
+                  <td>Privacy &amp; persistence</td>
+                  <td className="num">SHA-256 + SQLite (parameterized SQL)</td>
+                </tr>
+                <tr>
+                  <td>Automated testing</td>
+                  <td className="num">node --test runner</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -161,6 +173,14 @@ export function AboutProjectPage() {
             {APP_VERSION}) aligned with defensive awareness best practices.
           </p>
         </div>
+      </section>
+
+      <section className="sentinel-panel" id="faq-section">
+        <div className="sentinel-panel-header">
+          <h2 className="sentinel-panel-title">Frequently asked questions</h2>
+          <span className="sentinel-panel-meta">Expandable FAQPage schema</span>
+        </div>
+        <FaqAccordion />
       </section>
     </div>
   );

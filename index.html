@@ -1,8 +1,24 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <script>
       (function () {
+        // Prevent theme flash before first paint (Task 25)
+        try {
+          var saved = localStorage.getItem("sentinel_theme");
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var theme =
+            saved === "light" || saved === "dark"
+              ? saved
+              : prefersDark
+                ? "dark"
+                : "light";
+          document.documentElement.setAttribute("data-theme", theme);
+        } catch (_) {}
+
+        // Guard third-party browser extensions attempting to overwrite window.fetch
         try {
           var desc = Object.getOwnPropertyDescriptor(window, "fetch");
           if (desc && desc.configurable && desc.get && !desc.set) {
@@ -36,22 +52,62 @@
     </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SENTINEL AI</title>
+    <title>Overview | SENTINEL AI</title>
     <meta
       name="description"
-      content="Security Evaluation and Network Threat Intelligence Learning Engine — Defensive inspection workbench for static URL syntax checks, message classification, and phishing literacy."
+      content="Inspect suspicious URLs statically, classify phishing-like messages with TF-IDF ML, and learn defensive cybersecurity practices locally."
     />
-    <meta property="og:title" content="SENTINEL AI" />
+    <!-- TODO: Replace sentinel-ai.example.com with your deployed production domain -->
+    <link rel="canonical" href="https://sentinel-ai.example.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Overview | SENTINEL AI" />
     <meta
       property="og:description"
-      content="Security Evaluation and Network Threat Intelligence Learning Engine — Defensive inspection workbench for static URL syntax checks, message classification, and phishing literacy."
+      content="Inspect suspicious URLs statically, classify phishing-like messages with TF-IDF ML, and learn defensive cybersecurity practices locally."
     />
+    <meta property="og:url" content="https://sentinel-ai.example.com/" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does SENTINEL AI visit or crawl submitted URLs?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. The URL Threat Analyzer performs strictly offline syntax and structural parsing locally without opening connections, resolving DNS, or executing scripts."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does HTTPS or a score of 0 mean a website is guaranteed safe?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Phishing sites routinely use valid HTTPS certificates and clean-looking domains. SENTINEL AI surfaces structural warning clues and never guarantees safety."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does SENTINEL AI store my submitted messages or URLs?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. By default, submitted URLs and message bodies are converted into one-way SHA-256 hashes before saving scan metadata to SQLite."
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
