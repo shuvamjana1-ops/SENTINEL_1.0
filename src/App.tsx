@@ -29,6 +29,7 @@ import { ScanHistoryPage } from "./components/ScanHistoryPage.tsx";
 import { SettingsPage } from "./components/SettingsPage.tsx";
 import { ThreatAnalyticsPage } from "./components/ThreatAnalyticsPage.tsx";
 import { UrlScannerPage } from "./components/UrlScannerPage.tsx";
+import { InteractiveLoadingPage } from "./components/InteractiveLoadingPage.tsx";
 
 function BrandShieldIcon() {
   return (
@@ -137,6 +138,7 @@ export default function App() {
   const [requestedPath, setRequestedPath] = useState<string>(
     () => window.location.pathname,
   );
+  const [showLoadingScreen, setShowLoadingScreen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => getInitialTheme());
   const [cookieConsent, setCookieConsentState] = useState<CookieConsentState>(
@@ -392,6 +394,18 @@ export default function App() {
 
   return (
     <div className="sentinel-app-frame">
+      {showLoadingScreen && (
+        <InteractiveLoadingPage
+          initialTargetPage={selectedPage}
+          onComplete={(targetPage) => {
+            setShowLoadingScreen(false);
+            if (targetPage && targetPage !== selectedPage) {
+              navigateTo(targetPage);
+            }
+          }}
+        />
+      )}
+
       {/* Skip to content link as first focusable element */}
       <a
         href="#main-content"
@@ -812,6 +826,15 @@ export default function App() {
                       onClick={() => navigateTo("Privacy Policy")}
                     >
                       Cookie Preferences ({cookieConsent === "accepted" ? "Accepted" : "Essential"})
+                    </button>
+                  </li>
+                  <li>
+                    <button
+                      type="button"
+                      className="sentinel-footer-text-btn"
+                      onClick={() => setShowLoadingScreen(true)}
+                    >
+                      Replay Loading Screen
                     </button>
                   </li>
                 </ul>
