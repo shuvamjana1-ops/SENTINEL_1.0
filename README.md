@@ -1,6 +1,7 @@
 # SENTINEL AI
 
 **Security Evaluation and Network Threat Intelligence Learning Engine**
+open this: https://sentinel-1-0.shuvamjana1.workers.dev
 
 > **Mission:** DETECT. EXPLAIN. EDUCATE. PROTECT.
 
